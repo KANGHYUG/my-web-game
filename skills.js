@@ -10,7 +10,8 @@ const SKILL_SETTINGS = {
 };
 
 // value: 1레벨마다 오르는 값. 화면 설명의 {value} 자리에도 들어갑니다.
-// 주의: 연설은 value × maxLevel이 game.js의 cheerClicks(30)보다 작아야 합니다.
+// 주의: 연설은 value × maxLevel이 game.js의 cheerClicks(30)보다,
+// 버티기는 value × maxLevel이 100보다 작아야 합니다.
 const SKILLS = {
   design: { name: "디자인 감각", value: 0.5, text: "학생회장의 홍보 능력 +{value}" },
   speech: { name: "연설", value: 1, text: "호응에 필요한 두드림 -{value}번" },
@@ -18,7 +19,8 @@ const SKILLS = {
   thrift: { name: "살림꾼", value: 6, text: "새 게임의 시작 자금 +{value}만원" },
   mental: { name: "강철 멘탈", value: 5, text: "최대 사기 +{value}" },
   agility: { name: "순발력", value: 1.5, text: "대결을 시작할 때 게이지 +{value}" },
-  grit: { name: "뚝심", value: 5, text: "대결에서 클릭할 때 미는 힘 +{value}%" },
+  grit: { name: "근력", value: 5, text: "대결에서 클릭할 때 미는 힘 +{value}%" },
+  endure: { name: "버티기", value: 2, text: "방해꾼이 미는 힘 -{value}%" },
 };
 
 // 1~5레벨은 1점, 6~10레벨은 2점, 11~15레벨은 3점, 16~20레벨은 4점입니다.

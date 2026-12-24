@@ -583,10 +583,11 @@ function beginBattle() {
 
 // 방해꾼이 1초마다 미는 힘. 뒤 단계 총회일수록, 0시에 가까울수록 세집니다.
 function enemyPower(enemy) {
-  return SETTINGS.battleBase
+  const power = SETTINGS.battleBase
     + run.stage * SETTINGS.battlePerStage
     + (run.minute / 60) * SETTINGS.battlePerHour
     + enemy.strength;
+  return power * (1 - skillValue("endure") / 100);
 }
 
 function updateBattle(dt) {
