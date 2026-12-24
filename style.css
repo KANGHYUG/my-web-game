@@ -218,8 +218,6 @@ dialog p { margin: 10px 0 20px; word-break: keep-all; white-space: pre-line; }
   user-select: none;
   -webkit-user-select: none;
 }
-/* 방금 누른 쪽은 어둡게, 다음에 누를 쪽은 밝게 */
-.pad button.used { background: #4a4d5c; }
 
 @media (max-width: 560px) {
   .commands { grid-template-columns: 1fr 1fr; }

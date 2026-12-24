@@ -18,7 +18,7 @@ const SKILLS = {
   thrift: { name: "살림꾼", value: 6, text: "새 게임의 시작 자금 +{value}만원" },
   mental: { name: "강철 멘탈", value: 5, text: "최대 사기 +{value}" },
   agility: { name: "순발력", value: 1.5, text: "대결을 시작할 때 게이지 +{value}" },
-  grit: { name: "뚝심", value: 5, text: "좌우 연타로 미는 힘 +{value}%" },
+  grit: { name: "뚝심", value: 5, text: "대결에서 클릭할 때 미는 힘 +{value}%" },
 };
 
 // 1~5레벨은 1점, 6~10레벨은 2점, 11~15레벨은 3점, 16~20레벨은 4점입니다.

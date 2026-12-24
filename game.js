@@ -28,7 +28,7 @@ const SETTINGS = {
   battleSeconds: 10,      // 대결 제한 시간 (실제 초)
   battleBase: 11,         // 방해꾼이 1초마다 미는 기본 힘
   battlePerStage: 4,      // 총회 단계마다 방해꾼이 더 세지는 정도
-  mashPower: 4.5,         // 좌우를 번갈아 한 번 누를 때 미는 힘
+  mashPower: 5,           // 대결 중 한 번 클릭할 때 미는 힘
 
   // 시작 화면 배경
   crowdSpacing: 34,       // 군중 사이 간격 (작을수록 빽빽함)
@@ -571,10 +571,10 @@ function beginBattle() {
     timer: 2.2,
     won: false,
     gauge: 50 + skillValue("agility"), // 100이 되면 승리, 0이 되면 패배
-    side: null, // 마지막으로 누른 방향
+    lean: 1, // 클릭할 때마다 몸을 좌우로 번갈아 흔드는 방향
     push: 0,
   };
-  setMessage(`${josa(name, "이", "가")} ${ATTACKS[attack].warning} ← →를 번갈아 연타하세요.`);
+  setMessage(`${josa(name, "이", "가")} ${ATTACKS[attack].warning} 화면을 연타하세요!`);
   document.activeElement?.blur();
   window.scrollTo(0, 0);
   renderGame();
@@ -602,20 +602,12 @@ function endBattle(won) {
   battle.gauge = won ? 100 : 0;
 }
 
-// 왼쪽과 오른쪽을 번갈아 눌러야 힘이 들어갑니다.
-function mash(side) {
-  if (battle?.state !== "fight" || paused || battle.side === side) return;
-  battle.side = side;
+function mash() {
+  if (battle?.state !== "fight" || paused) return;
+  battle.lean *= -1;
   battle.push = 1;
   battle.gauge += SETTINGS.mashPower * (1 + skillValue("grit") / 100);
-  showNextSide();
   if (battle.gauge >= 100) endBattle(true);
-}
-
-function showNextSide() {
-  for (const button of pad.children) {
-    button.classList.toggle("used", battle?.side === button.dataset.side);
-  }
 }
 
 function finishEncounter(won) {
@@ -661,8 +653,7 @@ document.addEventListener("keydown", (event) => {
   const inBattle = battle && currentScreen === "game" && !dialog.open;
   if (inBattle && !paused) {
     // 꾹 누르기는 연타로 치지 않습니다.
-    if (event.key === "ArrowLeft" && !event.repeat) mash("left");
-    if (event.key === "ArrowRight" && !event.repeat) mash("right");
+    if (event.key === " " && !event.repeat) mash();
     if (event.key.startsWith("Arrow") || event.key === " ") event.preventDefault();
     return;
   }
@@ -685,26 +676,16 @@ document.addEventListener("keydown", (event) => {
   buttons[next].focus();
 });
 
-for (const button of pad.children) {
-  button.addEventListener("pointerdown", (event) => {
-    event.preventDefault();
-    mash(button.dataset.side);
-  });
-  button.addEventListener("contextmenu", (event) => event.preventDefault());
-}
-
-// 그림의 왼쪽 절반과 오른쪽 절반을 번갈아 두드려도 됩니다.
 const scene = document.getElementById("scene");
-scene.addEventListener("pointerdown", (event) => {
-  if (!battle) return;
-  event.preventDefault();
-  const box = scene.getBoundingClientRect();
-  mash(event.clientX < box.left + box.width / 2 ? "left" : "right");
-});
+const mashButton = document.getElementById("mash");
+mashButton.addEventListener("contextmenu", (event) => event.preventDefault());
 
-// 버튼이 아닌 곳이면 게임 화면 어디를 두드려도 호응이 됩니다.
+// 버튼이 아닌 곳이면 게임 화면 어디를 두드려도 됩니다. 대결 중에는 연타, 평소에는 호응입니다.
 screens.game.addEventListener("pointerdown", (event) => {
-  if (battle || event.button !== 0 || event.target.closest("button")) return;
+  if (event.button !== 0) return;
+  const button = event.target.closest("button");
+  if (button && button !== mashButton) return;
+  if (battle) return mash();
   const box = scene.getBoundingClientRect();
   const x = ((event.clientX - box.left) / box.width) * SCENE_WIDTH;
   const y = ((event.clientY - box.top) / box.height) * SCENE_HEIGHT;
@@ -762,7 +743,6 @@ function renderGame() {
 
   commandBox.hidden = Boolean(battle);
   pad.hidden = !battle;
-  showNextSide();
 }
 
 function updateGame(dt) {
@@ -993,7 +973,7 @@ function drawRally(time) {
 
 function drawBattle(time) {
   const { enemy, state, attack, gauge } = battle;
-  const lean = battle.push * (battle.side === "left" ? -3 : 3);
+  const lean = battle.push * battle.lean * 3;
   const top = PODIUM.top;
   const foe = { hair: "#1c1a20", shirt: enemy.color };
   const foeStep = Math.sin(time * 12) * 2;
@@ -1041,12 +1021,10 @@ function drawBattle(time) {
   rect("#c4202e", 60, 22, Math.max(0, Math.min(200, gauge * 2)), 10);
   if (state === "fight") {
     label(`${attack === "mic" ? "마이크를" : "단상을"} 지켜라! ${Math.ceil(battle.timer)}초`, 160, 14, 10, "#f3eee1", "#1c1a20");
-    label("←", 40, 34, 20, battle.side === "left" ? "#5b637d" : "#ffc96b", "#0d1122");
-    label("→", 280, 34, 20, battle.side === "right" ? "#5b637d" : "#ffc96b", "#0d1122");
   } else if (state === "ready") {
     label(`${battle.name} 등장!`, 160, 58, 22, "#f3eee1", "#c4202e");
     label(ATTACKS[attack].warning, 160, 74, 11, "#ffc96b", "#1c1a20");
-    label("← → 번갈아 연타!", 160, 14, 11, "#f3eee1", "#1c1a20");
+    label("화면을 연타하세요!", 160, 14, 11, "#f3eee1", "#1c1a20");
   } else {
     label(battle.won ? ATTACKS[attack].won : ATTACKS[attack].lost, 160, 62, 22,
       battle.won ? "#ffc96b" : "#b9bfd2", "#1c1a20");
