@@ -10,9 +10,18 @@ const SETTINGS = {
   startFunds: 50,         // 시작 자금 (만원)
   maxMembers: 5,          // 학생회장을 포함한 최대 인원
   startSkillPoints: 2,    // 처음 받는 스킬 포인트
+  pointsPerStage: 2,      // 총회에 성공하면 단계 × 이 값만큼 포인트를 받음
+  clearBonusPoints: 5,    // 마지막 총회까지 성공하면 더 받는 포인트
   gainPerMinute: 0.125,   // 준비도가 쌓이는 속도
   moralePerMinute: 0.16,  // 활동 중 1분마다 깎이는 사기
   activitiesPerLevel: 12, // 임원이 성장하는 데 필요한 활동 수
+
+  // 호응 (화면 두드리기)
+  cheerClicks: 30,        // 인원이 모이는 데 필요한 두드림 횟수
+  cheerClicksPerSkill: 1, // 연설 1레벨마다 줄어드는 횟수
+  cheerMaxPerSecond: 8,   // 1초에 인정하는 최대 두드림 (사람 평균 약 6~7번보다 조금 많게)
+  cheerScore: 3,          // 다 채웠을 때 오르는 준비 점수 (인원 = 점수 × 총회의 scale)
+  cheerScorePerSkill: 1,  // 인맥 1레벨마다 더해지는 점수
 
   // 방해꾼 (시간은 모두 게임 속 분)
   encounterChance: 0.12,  // 계산할 때마다 방해꾼이 나타날 확률
@@ -21,6 +30,8 @@ const SETTINGS = {
   loseMorale: 12,         // 졌을 때 깎이는 사기
   muteMinutes: 6,         // 마이크를 뺏긴 뒤 새 마이크가 올 때까지 걸리는 시간
   battleSeconds: 10,      // 대결 제한 시간 (실제 초)
+  battleBase: 11,         // 방해꾼이 1초마다 미는 기본 힘
+  battlePerStage: 4,      // 총회 단계마다 방해꾼이 더 세지는 정도
   mashPower: 4.5,         // 좌우를 번갈아 한 번 누를 때 미는 힘
 
   // 시작 화면 배경
@@ -30,11 +41,11 @@ const SETTINGS = {
 
 // target: 필요한 준비 점수, scale: 점수 1점이 참여 인원 몇 명인지
 const STAGES = [
-  { name: "학과 총회", target: 400, scale: 0.5 },
-  { name: "단과대 총회", target: 950, scale: 1 },
-  { name: "전체 학생총회", target: 1450, scale: 2 },
-  { name: "대학 연합 총회", target: 1800, scale: 5 },
-  { name: "전국 학생총회", target: 2250, scale: 10 },
+  { name: "학과 총회", target: 700, scale: 1 },
+  { name: "단과대 총회", target: 1500, scale: 1 },
+  { name: "전체 학생총회", target: 2300, scale: 2 },
+  { name: "대학 연합 총회", target: 3200, scale: 5 },
+  { name: "전국 학생총회", target: 4200, scale: 10 },
 ];
 
 const STATS = ["promo", "logic", "unity"];
@@ -58,15 +69,16 @@ const SPEECHES = [
   "자리를 지켜 주십시오!", "총회를 성사시킵시다!", "0시까지 함께합시다!",
 ];
 
-const SKILL_MAX = 5;
+const SKILL_MAX = 20;
+// value: 1레벨마다 오르는 값. 연설과 인맥의 값은 SETTINGS의 호응 항목에 있습니다.
 const SKILLS = {
-  design: { name: "디자인 감각", text: "학생회장의 홍보 능력 +1" },
-  speech: { name: "연설", text: "학생회장의 논리 능력 +1" },
-  network: { name: "인맥", text: "학생회장의 결속 능력 +1" },
-  thrift: { name: "살림꾼", text: "새 게임의 시작 자금 +12만원" },
-  mental: { name: "강철 멘탈", text: "최대 사기 +10" },
-  agility: { name: "순발력", text: "대결을 시작할 때 게이지 +4" },
-  grit: { name: "뚝심", text: "좌우 연타로 미는 힘 +10%" },
+  design: { name: "디자인 감각", text: "학생회장의 홍보 능력 +0.5", value: 0.5 },
+  speech: { name: "연설", text: "호응에 필요한 두드림 -1번" },
+  network: { name: "인맥", text: "호응으로 모이는 인원 +33%" },
+  thrift: { name: "살림꾼", text: "새 게임의 시작 자금 +6만원", value: 6 },
+  mental: { name: "강철 멘탈", text: "최대 사기 +5", value: 5 },
+  agility: { name: "순발력", text: "대결을 시작할 때 게이지 +1.5", value: 1.5 },
+  grit: { name: "뚝심", text: "좌우 연타로 미는 힘 +5%", value: 0.05 },
 };
 
 // 특정 인물이나 집단을 떠올리게 하지 않도록 이름 뒤에 번호만 붙입니다.
@@ -92,6 +104,7 @@ const RECRUIT_TITLES = [
 const SAVE_KEY = "studentAssembly.save";
 const SKILL_KEY = "studentAssembly.skills";
 const SAVE_VERSION = 3;
+const SKILL_VERSION = 2;
 
 function readStorage(key) {
   try {
@@ -124,8 +137,14 @@ function loadSkills() {
   for (const id of Object.keys(SKILLS)) {
     levels[id] = Math.min(SKILL_MAX, Math.max(0, Math.floor(saved.levels?.[id]) || 0));
   }
-  const points = Number.isInteger(saved.points) ? saved.points : SETTINGS.startSkillPoints;
-  return { points, levels };
+  let points = Number.isInteger(saved.points) ? saved.points : SETTINGS.startSkillPoints;
+  if (saved.version !== SKILL_VERSION) {
+    // 예전에는 레벨마다 1, 2, 3...점이 들었습니다. 싸진 만큼 돌려줍니다.
+    for (const level of Object.values(levels)) {
+      points += (level * (level + 1)) / 2 - spentPoints(level);
+    }
+  }
+  return { version: SKILL_VERSION, points, levels };
 }
 
 function saveRun() { writeStorage(SAVE_KEY, run); }
@@ -256,7 +275,16 @@ document.addEventListener("click", (event) => {
 });
 
 // ===== 스킬 =====
-function skillCost(id) { return skills.levels[id] + 1; }
+function skillValue(id) { return skills.levels[id] * SKILLS[id].value; }
+
+// 1~5레벨은 1점, 6~10레벨은 2점, 11~15레벨은 3점, 16~20레벨은 4점입니다.
+function levelCost(level) { return Math.ceil(level / 5); }
+function skillCost(id) { return levelCost(skills.levels[id] + 1); }
+function spentPoints(level) {
+  let sum = 0;
+  for (let i = 1; i <= level; i++) sum += levelCost(i);
+  return sum;
+}
 
 function learnSkill(id) {
   const cost = skillCost(id);
@@ -272,8 +300,7 @@ function learnSkill(id) {
 
 function resetSkills() {
   for (const id of Object.keys(SKILLS)) {
-    const level = skills.levels[id];
-    skills.points += (level * (level + 1)) / 2; // 1 + 2 + ... + level
+    skills.points += spentPoints(skills.levels[id]);
     skills.levels[id] = 0;
   }
   if (run) run.morale = Math.min(run.morale, maxMorale());
@@ -328,7 +355,7 @@ let popupSums = {}; // 1점이 될 때까지 모아 두는 값
 
 function randomInt(min, max) { return min + Math.floor(Math.random() * (max - min + 1)); }
 function pick(list) { return list[randomInt(0, list.length - 1)]; }
-function maxMorale() { return 100 + skills.levels.mental * 10; }
+function maxMorale() { return 100 + skillValue("mental"); }
 function stageInfo() { return STAGES[run.stage - 1]; }
 
 function totalMinutes() { return (SETTINGS.endHour - SETTINGS.startHour) * 60; }
@@ -345,7 +372,7 @@ function startNewGame() {
     stage: 1,
     minute: 0, // 총회를 시작한 뒤 지난 시간
     muted: 0,  // 마이크 없이 버텨야 하는 남은 시간
-    funds: SETTINGS.startFunds + skills.levels.thrift * 12,
+    funds: SETTINGS.startFunds + skillValue("thrift"),
     morale: maxMorale(),
     stats: { promo: 0, logic: 0, unity: 0 },
     members: [{ name: "학생회장", promo: 3, logic: 3, unity: 3, level: 1, xp: 0, look: 0 }],
@@ -360,11 +387,12 @@ function startNewGame() {
   refreshCandidates();
   saveRun();
   openGame();
-  setMessage("저녁 8시, 학과 총회를 시작합니다. 0시까지 정족수를 모으세요!");
+  setMessage("저녁 8시, 학과 총회를 시작합니다. 화면을 두드리면 사람이 더 모입니다!");
 }
 
 function openGame() {
   paused = false;
+  run.morale = Math.min(run.morale, maxMorale());
   tickTimer = 0;
   popups = [];
   popupSums = {};
@@ -377,11 +405,10 @@ function openGame() {
   else focusDefault();
 }
 
-// 학생회장은 배운 스킬만큼 능력이 더 높습니다.
+// 학생회장의 홍보 능력에는 배운 스킬이 더해집니다.
 function memberStat(member, stat) {
-  if (member !== run.members[0]) return member[stat];
-  const bonus = { promo: "design", logic: "speech", unity: "network" }[stat];
-  return member[stat] + skills.levels[bonus];
+  const boosted = member === run.members[0] && stat === "promo";
+  return member[stat] + (boosted ? skillValue("design") : 0);
 }
 
 // 한쪽만 높으면 불리하도록 가장 낮은 점수의 비중을 높였습니다.
@@ -389,6 +416,44 @@ function assemblyScore() {
   const values = STATS.map((stat) => run.stats[stat]);
   const total = values.reduce((sum, value) => sum + value, 0);
   return total * 0.6 + Math.min(...values) * 3 * 0.4;
+}
+
+// ----- 호응: 화면을 두드려 인원 모으기 -----
+let cheer = 0; // 군중이 들썩이는 정도. 두드리면 1이 되고 서서히 줄어듭니다.
+
+function cheerNeeded() {
+  return SETTINGS.cheerClicks - skills.levels.speech * SETTINGS.cheerClicksPerSkill;
+}
+function cheerGain() {
+  return SETTINGS.cheerScore + skills.levels.network * SETTINGS.cheerScorePerSkill;
+}
+
+// 최근 1초 동안 인정한 두드림이 상한에 닿았으면 더 세지 않습니다.
+let cheerTimes = [];
+function withinCheerLimit() {
+  const now = performance.now();
+  cheerTimes = cheerTimes.filter((time) => now - time < 1000);
+  if (cheerTimes.length >= SETTINGS.cheerMaxPerSecond) return false;
+  cheerTimes.push(now);
+  return true;
+}
+
+// (x, y)는 두드린 위치에 띄울 글자의 그림 좌표입니다.
+function cheerOn(x, y) {
+  if (!run || !["plan", "work"].includes(run.phase) || paused || dialog.open) return;
+  if (!withinCheerLimit()) return;
+  run.clicks = (run.clicks || 0) + 1;
+  cheer = 1;
+  popups.push({ x, y, text: pick(["와!", "옳소!", "짝짝!"]), color: "#f3eee1", age: 0.5 });
+  if (run.clicks < cheerNeeded()) return;
+
+  run.clicks = 0;
+  const gain = cheerGain();
+  // 세 준비도를 똑같이 올리면 준비 점수가 정확히 gain만큼 오릅니다.
+  for (const stat of STATS) run.stats[stat] += gain / 3;
+  popups.push({ x: 160, y: 138, text: `+${gain * stageInfo().scale}명!`, color: "#ffc96b", size: 18, age: -0.4 });
+  saveRun();
+  renderGame();
 }
 
 function chooseActivity(id) {
@@ -520,9 +585,9 @@ function holdAssembly() {
   if (score < info.target) {
     return endRun("총회 무산", `0시가 되었지만 ${info.name}에 정족수가 모이지 않았습니다.\n${result}`, 1);
   }
-  const points = run.stage + 1;
+  const points = run.stage * SETTINGS.pointsPerStage;
   if (run.stage === STAGES.length) {
-    return endRun("전국 학생총회 성사!", `0시까지 정족수를 지켜 모든 총회를 성공시켰습니다!\n${result}`, points + 3);
+    return endRun("전국 학생총회 성사!", `0시까지 정족수를 지켜 모든 총회를 성공시켰습니다!\n${result}`, points + SETTINGS.clearBonusPoints);
   }
   skills.points += points;
   run.phase = "reward";
@@ -645,7 +710,7 @@ function beginBattle() {
     state: "ready", // ready → fight → done
     timer: 2.2,
     won: false,
-    gauge: 50 + skills.levels.agility * 4, // 100이 되면 승리, 0이 되면 패배
+    gauge: 50 + skillValue("agility"), // 100이 되면 승리, 0이 되면 패배
     side: null, // 마지막으로 누른 방향
     push: 0,
   };
@@ -663,7 +728,7 @@ function updateBattle(dt) {
     battle.state = "fight";
     battle.timer = SETTINGS.battleSeconds;
   } else if (battle.state === "fight") {
-    battle.gauge -= (12 + run.stage * 2.5 + battle.enemy.strength) * dt;
+    battle.gauge -= (SETTINGS.battleBase + run.stage * SETTINGS.battlePerStage + battle.enemy.strength) * dt;
     if (battle.gauge <= 0 || battle.timer <= 0) endBattle(false);
   } else if (battle.timer <= 0) {
     finishEncounter(battle.won);
@@ -682,7 +747,7 @@ function mash(side) {
   if (battle?.state !== "fight" || paused || battle.side === side) return;
   battle.side = side;
   battle.push = 1;
-  battle.gauge += SETTINGS.mashPower * (1 + skills.levels.grit * 0.1);
+  battle.gauge += SETTINGS.mashPower * (1 + skillValue("grit"));
   showNextSide();
   if (battle.gauge >= 100) endBattle(true);
 }
@@ -742,6 +807,13 @@ document.addEventListener("keydown", (event) => {
     return;
   }
 
+  // 스페이스바는 화면 두드리기입니다. 버튼은 Enter로 누릅니다.
+  if (event.key === " " && currentScreen === "game" && !dialog.open) {
+    event.preventDefault();
+    if (!event.repeat) cheerOn(20 + Math.random() * 280, 140);
+    return;
+  }
+
   const step = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[event.key];
   if (!step) return;
   event.preventDefault();
@@ -768,6 +840,19 @@ scene.addEventListener("pointerdown", (event) => {
   event.preventDefault();
   const box = scene.getBoundingClientRect();
   mash(event.clientX < box.left + box.width / 2 ? "left" : "right");
+});
+
+// 버튼이 아닌 곳이면 게임 화면 어디를 두드려도 호응이 됩니다.
+screens.game.addEventListener("pointerdown", (event) => {
+  if (battle || event.button !== 0 || event.target.closest("button")) return;
+  const box = scene.getBoundingClientRect();
+  const x = ((event.clientX - box.left) / box.width) * SCENE_WIDTH;
+  const y = ((event.clientY - box.top) / box.height) * SCENE_HEIGHT;
+  cheerOn(Math.max(14, Math.min(SCENE_WIDTH - 14, x)), Math.max(40, Math.min(SCENE_HEIGHT - 8, y)));
+});
+// 연달아 두드려도 글자가 선택되거나 고른 버튼이 풀리지 않게 합니다.
+screens.game.addEventListener("mousedown", (event) => {
+  if (!event.target.closest("button")) event.preventDefault();
 });
 
 // ===== 게임 화면 표시 =====
@@ -832,6 +917,7 @@ function renderGame() {
 
 function updateGame(dt) {
   if (!run || paused || dialog.open) return;
+  cheer = Math.max(0, cheer - dt * 3);
   popups = popups.filter((popup) => (popup.age += dt * speed) < 1.1);
   if (battle) return updateBattle(dt); // 대결은 배속의 영향을 받지 않습니다.
   tickTimer += dt * speed;
@@ -969,7 +1055,7 @@ function drawCrowd(time) {
     for (let x = 6 + row * 5; x < SCENE_WIDTH; x += 13) {
       id += 1;
       if (noise(id + 40) > 0.06 + ratio * 0.94) continue;
-      const jump = paused ? 0 : Math.round(Math.abs(Math.sin(time * 3 + noise(id) * 9)) * 2);
+      const jump = paused ? 0 : Math.round(Math.abs(Math.sin(time * 3 + noise(id) * 9)) * 2 + cheer * noise(id + 7) * 5);
       const y = 150 + row * 13 - jump;
       rect(["#33405f", "#3f3550", "#2f4a4a", "#54414a"][id % 4], x - 6, y + 5, 12, 26);
       rect(["#1f1b26", "#3a2820", "#23202e"][id % 3], x - 4, y - 4, 9, 10);
@@ -1041,9 +1127,16 @@ function drawRally(time) {
     rect("#0d1122", 8, 22, 80, 7);
     rect("#c4202e", 9, 23, 78 * Math.min(1, passed / activity.minutes), 5);
   }
+  // 호응 게이지
+  const needed = cheerNeeded();
+  const clicks = Math.min(run.clicks || 0, needed);
+  label(`호응 ${clicks}/${needed}`, 272, 17, 10, "#ffc96b", "#1c1a20");
+  rect("#0d1122", 232, 22, 80, 7);
+  rect("#ffb454", 233, 23, 78 * (clicks / needed), 5);
+
   for (const popup of popups) {
-    pen.globalAlpha = Math.min(1, (1.1 - popup.age) * 3);
-    label(popup.text, popup.x, popup.y - popup.age * 14, 10, popup.color, "#1c1a20");
+    pen.globalAlpha = Math.max(0, Math.min(1, (1.1 - popup.age) * 3));
+    label(popup.text, popup.x, popup.y - popup.age * 14, popup.size || 10, popup.color, "#1c1a20");
     pen.globalAlpha = 1;
   }
 }

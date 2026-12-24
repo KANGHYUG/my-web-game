@@ -165,7 +165,12 @@ dialog p { margin: 10px 0 20px; word-break: keep-all; white-space: pre-line; }
 #screen-skills p strong { color: #ffc96b; }
 
 /* ===== 게임 화면 ===== */
-#screen-game { justify-content: center; padding: 10px 12px; background: rgb(18 23 42 / 0.9); }
+#screen-game {
+  touch-action: manipulation; /* 빠르게 두드려도 확대되지 않게 함 */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  justify-content: center; padding: 10px 12px; background: rgb(18 23 42 / 0.9); }
 .game { display: grid; gap: 10px; width: min(100%, 760px, 88vh); }
 .hud { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 0.95rem; }
 .hud h2 { font-size: 1.2rem; }
