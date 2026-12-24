@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>별 받기 게임</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>별 받기 게임</h1>
+    <p class="status">
+      점수 <strong id="score">0</strong>
+      · 목숨 <strong id="lives">3</strong>
+      · 최고 <strong id="best">0</strong>
+    </p>
+    <canvas id="game" width="480" height="560" aria-label="별 받기 게임 화면"></canvas>
+    <button id="start" type="button">게임 시작</button>
+    <p class="help">← → 키를 누르거나, 마우스 또는 손가락으로 바구니를 움직이세요.</p>
+  </main>
+  <script src="game.js"></script>
+</body>
+</html>
