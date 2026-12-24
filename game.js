@@ -26,8 +26,9 @@ const SETTINGS = {
   loseMorale: 12,         // 졌을 때 깎이는 사기
   muteMinutes: 6,         // 마이크를 뺏긴 뒤 새 마이크가 올 때까지 걸리는 시간
   battleSeconds: 10,      // 대결 제한 시간 (실제 초)
-  battleBase: 11,         // 방해꾼이 1초마다 미는 기본 힘
-  battlePerStage: 4,      // 총회 단계마다 방해꾼이 더 세지는 정도
+  battleBase: 9,          // 방해꾼이 1초마다 미는 기본 힘
+  battlePerStage: 4.5,    // 총회 단계마다 방해꾼이 더 세지는 정도
+  battlePerHour: 2,       // 게임 속 1시간이 지날 때마다 방해꾼이 더 세지는 정도
   mashPower: 5,           // 대결 중 한 번 클릭할 때 미는 힘
 
   // 시작 화면 배경
@@ -580,6 +581,14 @@ function beginBattle() {
   renderGame();
 }
 
+// 방해꾼이 1초마다 미는 힘. 뒤 단계 총회일수록, 0시에 가까울수록 세집니다.
+function enemyPower(enemy) {
+  return SETTINGS.battleBase
+    + run.stage * SETTINGS.battlePerStage
+    + (run.minute / 60) * SETTINGS.battlePerHour
+    + enemy.strength;
+}
+
 function updateBattle(dt) {
   battle.timer -= dt;
   battle.push = Math.max(0, battle.push - dt * 8);
@@ -588,7 +597,7 @@ function updateBattle(dt) {
     battle.state = "fight";
     battle.timer = SETTINGS.battleSeconds;
   } else if (battle.state === "fight") {
-    battle.gauge -= (SETTINGS.battleBase + run.stage * SETTINGS.battlePerStage + battle.enemy.strength) * dt;
+    battle.gauge -= enemyPower(battle.enemy) * dt;
     if (battle.gauge <= 0 || battle.timer <= 0) endBattle(false);
   } else if (battle.timer <= 0) {
     finishEncounter(battle.won);
