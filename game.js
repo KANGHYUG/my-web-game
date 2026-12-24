@@ -1,4 +1,4 @@
-// 스킬은 skills.js, 활동은 activities.js에서 관리합니다.
+// 스킬은 skills.js, 활동은 activities.js, 활동 그림은 activityAnimations.js에서 관리합니다.
 // ===== 여기 숫자를 바꾸면 난이도와 화면 분위기가 달라집니다 =====
 const SETTINGS = {
   // 시간
@@ -817,11 +817,12 @@ function label(text, x, y, size, color, outline) {
   pen.fillStyle = color;
   pen.fillText(text, x, y);
 }
-// 학생회장은 단상 가운데, 임원들은 단상 양옆에 섭니다.
+// 학생회장은 단상 가운데에 서고, 임원들은 단상의 글자를 가리지 않게
+// 바로 왼쪽, 오른쪽부터 바깥으로 섭니다.
 const PODIUM = { x: 160, top: 90, half: 50 };
 function memberSpot(index) {
   if (index === 0) return { x: PODIUM.x, y: PODIUM.top };
-  return { x: [86, 234, 30, 290][index - 1], y: 113 };
+  return { x: [120, 200, 78, 242][index - 1], y: 113 };
 }
 
 function collectPopup(index, key, amount, unit, color) {
@@ -869,46 +870,51 @@ function drawMic(x, y) {
   rect("#c9ced9", x - 2, y - 4, 5, 5);
 }
 
-// 마이크를 들고 열변을 토하는 학생회장
-function drawPresident(time) {
+// 단상 위에서 마이크를 들고 열변을 토하는 사람
+function drawSpeaker(time, look, headband = false) {
   const { x, y } = memberSpot(0);
-  const beat = paused ? 0 : time;
-  const bob = Math.round(Math.abs(Math.sin(beat * 5)) * 2);
+  const bob = Math.round(Math.abs(Math.sin(time * 5)) * 2);
   const top = y - bob;
   const skin = "#f1c9a5";
-  drawCharacter(x, top, LOOKS[0], {
-    headband: true, hideArms: true, mouth: 1 + Math.round(Math.abs(Math.sin(beat * 9)) * 3),
+  drawCharacter(x, top, look, {
+    headband, hideArms: true, mouth: 1 + Math.round(Math.abs(Math.sin(time * 9)) * 3),
   });
   // 왼팔은 주먹을 들었다 내리며 호소합니다.
-  const raised = Math.sin(beat * 3.2) > -0.2;
+  const raised = Math.sin(time * 3.2) > -0.2;
   if (raised) {
-    rect(LOOKS[0].shirt, x - 11, top - 24, 4, 9);
-    rect(skin, x - 12, top - 30 - Math.round(Math.sin(beat * 10)), 5, 6);
+    rect(look.shirt, x - 11, top - 24, 4, 9);
+    rect(skin, x - 12, top - 30 - Math.round(Math.sin(time * 10)), 5, 6);
   } else {
-    rect(LOOKS[0].shirt, x - 15, top - 18, 8, 4);
+    rect(look.shirt, x - 15, top - 18, 8, 4);
     rect(skin, x - 19, top - 19, 5, 5);
   }
-  rect(LOOKS[0].shirt, x + 7, top - 17, 4, 5);
+  rect(look.shirt, x + 7, top - 17, 4, 5);
   rect(skin, x + 6, top - 19, 5, 4);
-  if (run.muted > 0) {
-    label("마이크 없음!", x + 44, y - 26, 9, "#ff8397", "#1c1a20");
-    return;
-  }
+  if (run.muted > 0) return;
   drawMic(x + 7, top - 22);
   // 퍼져 나가는 목소리
   for (let i = 0; i < 3; i++) {
-    const wave = (beat * 2 + i / 3) % 1;
+    const wave = (time * 2 + i / 3) % 1;
     pen.globalAlpha = 1 - wave;
     rect("#ffc96b", x + 14 + wave * 12, top - 24 - wave * 4, 2, 5 + wave * 8);
   }
   pen.globalAlpha = 1;
+}
 
-  const speech = SPEECHES[Math.floor(beat / 4) % SPEECHES.length];
+function drawPresident(time) { drawSpeaker(time, LOOKS[0], true); }
+
+// 단상 위 사람의 머리 위에 띄우는 말풍선
+function drawSpeech(text) {
+  const { x } = memberSpot(0);
+  if (run.muted > 0) {
+    label("마이크 없음!", x, 41, 9, "#ff8397", "#1c1a20");
+    return;
+  }
   pen.font = '8.5px "Black Han Sans", "Malgun Gothic", sans-serif';
-  const boxWidth = pen.measureText(speech).width + 10;
-  rect("#f3eee1", 192, 47, boxWidth, 15);
-  rect("#f3eee1", 188, 56, 4, 3);
-  label(speech, 192 + boxWidth / 2, 58, 8.5, "#1c1a20");
+  const boxWidth = pen.measureText(text).width + 10;
+  rect("#f3eee1", x - boxWidth / 2, 30, boxWidth, 14);
+  rect("#f3eee1", x - 2, 44, 4, 3);
+  label(text, x, 40.3, 8.5, "#1c1a20");
 }
 
 // 모인 인원이 정족수에 가까울수록 단상 앞이 꽉 찹니다.
@@ -919,7 +925,7 @@ function drawCrowd(time) {
     for (let x = 6 + row * 5; x < SCENE_WIDTH; x += 13) {
       id += 1;
       if (noise(id + 40) > 0.06 + ratio * 0.94) continue;
-      const jump = paused ? 0 : Math.round(Math.abs(Math.sin(time * 3 + noise(id) * 9)) * 2 + cheer * noise(id + 7) * 5);
+      const jump = Math.round(Math.abs(Math.sin(time * 3 + noise(id) * 9)) * 2 + cheer * noise(id + 7) * 5);
       const y = 150 + row * 13 - jump;
       rect(["#33405f", "#3f3550", "#2f4a4a", "#54414a"][id % 4], x - 6, y + 5, 12, 26);
       rect(["#1f1b26", "#3a2820", "#23202e"][id % 3], x - 4, y - 4, 9, 10);
@@ -958,6 +964,13 @@ function drawPlaza() {
   rect("#6b472c", PODIUM.x - PODIUM.half, PODIUM.top + 3, PODIUM.half * 2, 15);
 }
 
+// 활동이 진행된 정도 (0~1)
+function activityProgress() {
+  const { minutes } = ACTIVITIES[run.activity.id];
+  const passed = minutes - run.activity.left + (tickTimer / tickSeconds()) * SETTINGS.tickMinutes;
+  return Math.max(0, Math.min(1, passed / minutes));
+}
+
 function drawRally(time) {
   drawPlaza();
   rect("#8d8674", 100, 6, 2, 84);
@@ -966,30 +979,36 @@ function drawRally(time) {
   rect("#c4202e", 102, 7, 116, 2);
   rect("#c4202e", 102, 24, 116, 2);
   label(stageInfo().name, 160, 20.5, 11, "#1c1a20");
-  label(`학생회장 Lv.${run.members[0].level}`, 160, 103, 9, "#f3eee1");
-
-  drawPresident(time);
+  const animation = run.activity && ACTIVITY_ANIMATIONS[run.activity.id];
+  const progress = animation ? activityProgress() : 0;
+  label(animation?.podiumLabel || "학생회장", 160, 103, 9, "#f3eee1");
+  animation?.back?.(time, progress);
+  if (animation?.podium) {
+    animation.podium(time, progress);
+  } else {
+    drawPresident(time);
+    drawSpeech(SPEECHES[Math.floor(time / 4) % SPEECHES.length]);
+  }
   run.members.forEach((member, index) => {
     if (index === 0) return;
     const { x, y } = memberSpot(index);
-    const working = run.activity && !paused;
+    const working = run.activity;
     const bob = working ? Math.round(Math.abs(Math.sin(time * 6 + index * 1.3)) * 2) : 0;
     drawCharacter(x, y - bob, LOOKS[member.look]);
-    // 좁은 화면에서도 읽히도록 이름을 두 줄로 나눠 크게 씁니다.
-    const words = member.name.split(" ");
-    const last = words.pop();
-    label(words.join(" "), x, y + 10, 9, "#f3eee1", "#1c1a20");
-    label(`${last} Lv.${member.level}`, x, y + 20, 9, "#f3eee1", "#1c1a20");
+    animation?.prop?.(x, y - bob, time);
+    // 바짝 붙어 서도 겹치지 않고, 좁은 화면에서도 읽히도록 이름표를 세 줄로 씁니다.
+    [...member.name.split(" "), `Lv.${member.level}`].forEach((line, i) => {
+      label(line, x, y + 9 + i * 9, 9, "#f3eee1", "#1c1a20");
+    });
   });
+  animation?.scene?.(time, progress);
   drawCrowd(time);
 
   if (run.activity) {
     const activity = ACTIVITIES[run.activity.id];
-    const passed = activity.minutes - run.activity.left
-      + (tickTimer / tickSeconds()) * SETTINGS.tickMinutes;
     label(activity.name, 48, 17, 10, "#ffc96b", "#1c1a20");
     rect("#0d1122", 8, 22, 80, 7);
-    rect("#c4202e", 9, 23, 78 * Math.min(1, passed / activity.minutes), 5);
+    rect("#c4202e", 9, 23, 78 * activityProgress(), 5);
   }
   // 호응 게이지
   const needed = cheerNeeded();
@@ -1182,13 +1201,15 @@ function drawBackdrop(time) {
 }
 
 let lastTime = 0;
+let sceneTime = 0; // 게임 그림의 시간. 일시정지하거나 창이 열려 있으면 멈춥니다.
 function frame(now) {
   // 다른 탭에 다녀와도 한꺼번에 시간이 흐르지 않도록 제한합니다.
   const dt = Math.max(0, Math.min((now - lastTime) / 1000, 0.05));
   lastTime = now;
   if (currentScreen === "game") {
     updateGame(dt);
-    drawGame(now / 1000);
+    if (!paused && !dialog.open) sceneTime += dt;
+    drawGame(sceneTime);
   } else if (currentScreen === "title" && !reducedMotion.matches) {
     drawBackdrop(now / 1000);
   }

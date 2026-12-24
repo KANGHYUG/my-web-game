@@ -9,7 +9,7 @@ const ACTIVITIES = {
   poster: { name: "대자보 붙이기", minutes: 8, cost: 4, promo: 1.1, logic: 0.7, unity: 0.1 },
   sns: { name: "SNS 생중계", minutes: 6, cost: 6, promo: 2.2, logic: 0.1, unity: 0.3 },
   debate: { name: "자유 발언대", minutes: 8, cost: 6, promo: 0.2, logic: 2.0, unity: 0.2 },
-  visit: { name: "동아리방 방문", minutes: 8, cost: 3, promo: 0.3, logic: 0.2, unity: 1.5 },
+  chat: { name: "단체방에 카톡하기", minutes: 8, cost: 3, promo: 0.3, logic: 0.2, unity: 1.5 },
   fund: { name: "모금함 돌리기", minutes: 8, cost: 0, promo: 0, logic: 0, unity: 0.3, funds: true },
   cheer: { name: "응원 공연", minutes: 5, cost: 0, promo: 0, logic: 0, unity: 0, rest: true },
 };
