@@ -38,6 +38,11 @@ function passRaid(minutes) {
   if (run.raid.left <= 0) endRaid(false);
 }
 
+// 타이밍을 맞혔을 때 줄어드는 머무는 시간. 설득력 스킬이 높을수록 많이 줄어듭니다.
+function raidHitMinutes(result) {
+  return SETTINGS.raidMinutesPerHit * timingPower(result) * (1 + skillValue("persuade") / 100);
+}
+
 // 타이밍을 맞히면 머무는 시간이 줄고, 빗나가면 조금 늘어납니다.
 function strikeRaid() {
   // 걸어오는 동안에는 막대가 없으므로, 호응을 하던 두드림이 빗나감이 되지 않습니다.
@@ -49,7 +54,7 @@ function strikeRaid() {
     return;
   }
   raidShake = 1;
-  run.raid.left -= SETTINGS.raidMinutesPerHit * timingPower(result);
+  run.raid.left -= raidHitMinutes(result);
   if (run.raid.left > 0) return;
   endRaid(true);
   saveRun();
