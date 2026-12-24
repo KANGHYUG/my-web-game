@@ -1,22 +1,27 @@
 // ===== 여기 숫자를 바꾸면 난이도와 화면 분위기가 달라집니다 =====
 const SETTINGS = {
+  // 시간
+  startHour: 20,          // 총회 시작 시각 (저녁 8시)
+  endHour: 24,            // 총회 마감 시각 (0시). 이때 모인 인원으로 성공과 실패를 가름
+  secondsPerHour: 300,    // 게임 속 1시간이 지나가는 실제 시간 (초). 300초 = 5분
+  tickMinutes: 0.5,       // 준비도를 계산하는 간격 (게임 속 분)
+
   // 경영
-  stageDays: 30,          // 총회까지 준비하는 날 수
-  daySeconds: 1.1,        // 하루가 지나가는 시간 (초)
   startFunds: 50,         // 시작 자금 (만원)
   maxMembers: 5,          // 학생회장을 포함한 최대 인원
   startSkillPoints: 2,    // 처음 받는 스킬 포인트
+  gainPerMinute: 0.125,   // 준비도가 쌓이는 속도
+  moralePerMinute: 0.16,  // 활동 중 1분마다 깎이는 사기
+  activitiesPerLevel: 12, // 임원이 성장하는 데 필요한 활동 수
 
-  // 방해꾼
-  encounterChance: 0.14,  // 하루마다 방해꾼이 나타날 확률
-  encounterMinGap: 4,     // 방해꾼을 만난 뒤 쉬는 최소 날 수
-  encounterMaxGap: 10,    // 이 날 수가 지나면 반드시 나타남
-  loseMorale: 15,         // 졌을 때 깎이는 사기
-  hitMorale: 4,           // 회피 중 한 번 맞을 때 깎이는 사기
-  dodgeSeconds: 9,        // 회피 대결 시간
-  dodgeLives: 3,          // 이만큼 맞으면 패배
-  mashSeconds: 10,        // 연타 대결 시간
-  mashPower: 5.5,         // 한 번 누를 때 미는 힘
+  // 방해꾼 (시간은 모두 게임 속 분)
+  encounterChance: 0.12,  // 계산할 때마다 방해꾼이 나타날 확률
+  encounterMinGap: 8,     // 방해꾼을 만난 뒤 쉬는 최소 시간
+  encounterMaxGap: 20,    // 이 시간이 지나면 반드시 나타남
+  loseMorale: 12,         // 졌을 때 깎이는 사기
+  muteMinutes: 6,         // 마이크를 뺏긴 뒤 새 마이크가 올 때까지 걸리는 시간
+  battleSeconds: 10,      // 대결 제한 시간 (실제 초)
+  mashPower: 4.5,         // 좌우를 번갈아 한 번 누를 때 미는 힘
 
   // 시작 화면 배경
   crowdSpacing: 34,       // 군중 사이 간격 (작을수록 빽빽함)
@@ -25,26 +30,33 @@ const SETTINGS = {
 
 // target: 필요한 준비 점수, scale: 점수 1점이 참여 인원 몇 명인지
 const STAGES = [
-  { name: "학과 총회", target: 260, scale: 0.5 },
-  { name: "단과대 총회", target: 750, scale: 1 },
-  { name: "전체 학생총회", target: 1250, scale: 2 },
-  { name: "대학 연합 총회", target: 1650, scale: 5 },
-  { name: "전국 학생총회", target: 2050, scale: 10 },
+  { name: "학과 총회", target: 400, scale: 0.5 },
+  { name: "단과대 총회", target: 950, scale: 1 },
+  { name: "전체 학생총회", target: 1450, scale: 2 },
+  { name: "대학 연합 총회", target: 1800, scale: 5 },
+  { name: "전국 학생총회", target: 2250, scale: 10 },
 ];
 
 const STATS = ["promo", "logic", "unity"];
 const STAT_NAMES = { promo: "홍보", logic: "논리", unity: "결속" };
 const STAT_COLORS = { promo: "#ffb454", logic: "#6bbcff", unity: "#ff8397" };
 
-// promo, logic, unity: 능력치 1당 하루에 쌓이는 점수
+// promo, logic, unity: 활동이 각 준비도를 올리는 정도. minutes: 게임 속 분
 const ACTIVITIES = {
-  poster: { name: "대자보 붙이기", days: 4, cost: 8, promo: 1.1, logic: 0.7, unity: 0.1 },
-  sns: { name: "SNS 홍보", days: 3, cost: 14, promo: 2.2, logic: 0.1, unity: 0.3 },
-  debate: { name: "공개 토론회", days: 4, cost: 12, promo: 0.2, logic: 2.0, unity: 0.2 },
-  visit: { name: "강의실 방문", days: 4, cost: 5, promo: 0.3, logic: 0.2, unity: 1.5 },
-  fund: { name: "모금 활동", days: 4, cost: 0, promo: 0, logic: 0, unity: 0.3, funds: true },
-  rest: { name: "휴식", days: 2, cost: 0, promo: 0, logic: 0, unity: 0, rest: true },
+  poster: { name: "대자보 붙이기", minutes: 8, cost: 4, promo: 1.1, logic: 0.7, unity: 0.1 },
+  sns: { name: "SNS 생중계", minutes: 6, cost: 6, promo: 2.2, logic: 0.1, unity: 0.3 },
+  debate: { name: "자유 발언대", minutes: 8, cost: 6, promo: 0.2, logic: 2.0, unity: 0.2 },
+  visit: { name: "동아리방 방문", minutes: 8, cost: 3, promo: 0.3, logic: 0.2, unity: 1.5 },
+  fund: { name: "모금함 돌리기", minutes: 8, cost: 0, promo: 0, logic: 0, unity: 0.3, funds: true },
+  cheer: { name: "응원 공연", minutes: 5, cost: 0, promo: 0, logic: 0, unity: 0, rest: true },
 };
+// 활동을 고르지 않은 동안에도 학생회장의 연설만으로 조금씩 모입니다.
+const SPEECH_ONLY = { promo: 0.3, logic: 0.3, unity: 0.3 };
+
+const SPEECHES = [
+  "학우 여러분!", "탄핵을 규탄한다!", "함께해 주십시오!", "우리 목소리를 냅시다!",
+  "자리를 지켜 주십시오!", "총회를 성사시킵시다!", "0시까지 함께합시다!",
+];
 
 const SKILL_MAX = 5;
 const SKILLS = {
@@ -53,16 +65,20 @@ const SKILLS = {
   network: { name: "인맥", text: "학생회장의 결속 능력 +1" },
   thrift: { name: "살림꾼", text: "새 게임의 시작 자금 +12만원" },
   mental: { name: "강철 멘탈", text: "최대 사기 +10" },
-  agility: { name: "순발력", text: "회피할 때 이동 속도 +10%" },
-  grit: { name: "뚝심", text: "연타할 때 미는 힘 +10%" },
+  agility: { name: "순발력", text: "대결을 시작할 때 게이지 +4" },
+  grit: { name: "뚝심", text: "좌우 연타로 미는 힘 +10%" },
 };
 
 // 특정 인물이나 집단을 떠올리게 하지 않도록 이름 뒤에 번호만 붙입니다.
 const ENEMIES = {
-  heckler: { name: "방해꾼", mode: "mash", fromStage: 1, strength: 0, color: "#7d6bb0", count: 1 },
-  press: { name: "반대언론", mode: "dodge", fromStage: 1, item: "paper", color: "#4f7f8c", count: 1 },
-  group: { name: "방해집단", mode: "mash", fromStage: 2, strength: 2, color: "#6f7a4a", count: 3 },
-  lawmaker: { name: "국회의원", mode: "dodge", fromStage: 2, item: "document", color: "#3d4660", count: 1 },
+  heckler: { name: "방해꾼", fromStage: 1, strength: 0, color: "#7d6bb0", count: 1 },
+  press: { name: "반대언론", fromStage: 1, strength: 1, color: "#4f7f8c", count: 1 },
+  group: { name: "방해집단", fromStage: 2, strength: 2, color: "#6f7a4a", count: 3 },
+  lawmaker: { name: "국회의원", fromStage: 2, strength: 2, color: "#59627f", count: 1 },
+};
+const ATTACKS = {
+  mic: { warning: "마이크를 뺏으려 합니다!", won: "마이크를 지켰다!", lost: "마이크를 뺏겼다..." },
+  podium: { warning: "단상을 점령하려 합니다!", won: "단상을 지켰다!", lost: "단상을 뺏겼다..." },
 };
 
 const RECRUIT_TITLES = [
@@ -75,7 +91,7 @@ const RECRUIT_TITLES = [
 // 진행 중인 게임과 배운 스킬은 따로 저장합니다. 새로 시작해도 스킬은 남습니다.
 const SAVE_KEY = "studentAssembly.save";
 const SKILL_KEY = "studentAssembly.skills";
-const SAVE_VERSION = 2;
+const SAVE_VERSION = 3;
 
 function readStorage(key) {
   try {
@@ -221,7 +237,7 @@ const actions = {
     renderGame();
   },
   speed() {
-    speed = speed === 1 ? 2 : 1;
+    speed = speed === 4 ? 1 : speed * 2;
     renderGame();
   },
   "reset-skills"() {
@@ -300,25 +316,35 @@ function renderSkills() {
 }
 
 // ===== 게임 진행 =====
-// phase: plan(활동 고르기) → work(날짜가 흐름) → encounter(대결) → reward(총회 성공 보상)
+// phase: plan(활동 고르기) ↔ work(활동 중). 두 단계 모두 시계가 흐름 → encounter(대결) → reward(총회 성공 보상)
 const commandBox = document.getElementById("commands");
 const pauseButton = document.getElementById("pause");
 let paused = false;
 let speed = 1;
-let dayTimer = 0;
+let tickTimer = 0;
 let battle = null;
 let popups = []; // 캐릭터 위로 떠오르는 점수
+let popupSums = {}; // 1점이 될 때까지 모아 두는 값
 
 function randomInt(min, max) { return min + Math.floor(Math.random() * (max - min + 1)); }
 function pick(list) { return list[randomInt(0, list.length - 1)]; }
 function maxMorale() { return 100 + skills.levels.mental * 10; }
 function stageInfo() { return STAGES[run.stage - 1]; }
 
+function totalMinutes() { return (SETTINGS.endHour - SETTINGS.startHour) * 60; }
+function tickSeconds() { return (SETTINGS.secondsPerHour / 60) * SETTINGS.tickMinutes; }
+function clockText() {
+  const minute = Math.floor(run.minute) + SETTINGS.startHour * 60;
+  const two = (value) => String(value).padStart(2, "0");
+  return `${two(Math.floor(minute / 60) % 24)}:${two(minute % 60)}`;
+}
+
 function startNewGame() {
   run = {
     version: SAVE_VERSION,
     stage: 1,
-    day: SETTINGS.stageDays,
+    minute: 0, // 총회를 시작한 뒤 지난 시간
+    muted: 0,  // 마이크 없이 버텨야 하는 남은 시간
     funds: SETTINGS.startFunds + skills.levels.thrift * 12,
     morale: maxMorale(),
     stats: { promo: 0, logic: 0, unity: 0 },
@@ -334,15 +360,16 @@ function startNewGame() {
   refreshCandidates();
   saveRun();
   openGame();
-  setMessage("학과 총회를 준비합시다. 먼저 할 활동을 고르세요.");
+  setMessage("저녁 8시, 학과 총회를 시작합니다. 0시까지 정족수를 모으세요!");
 }
 
 function openGame() {
   paused = false;
-  dayTimer = 0;
+  tickTimer = 0;
   popups = [];
+  popupSums = {};
   battle = null;
-  setMessage("이어서 총회를 준비합니다.");
+  setMessage("총회를 이어서 진행합니다.");
   showScreen("game");
   renderGame();
   if (run.phase === "encounter") beginBattle();
@@ -368,47 +395,56 @@ function chooseActivity(id) {
   const activity = ACTIVITIES[id];
   if (run.phase !== "plan" || run.funds < activity.cost) return;
   run.funds -= activity.cost;
-  run.activity = { id, left: activity.days };
+  run.activity = { id, left: activity.minutes };
   run.phase = "work";
-  dayTimer = 0;
+  paused = false;
   setMessage(`${josa(activity.name, "을", "를")} 진행하고 있습니다.`);
   saveRun();
   renderGame();
   pauseButton.focus();
 }
 
-function passDay() {
-  const activity = ACTIVITIES[run.activity.id];
+function passTick() {
+  const minutes = SETTINGS.tickMinutes;
+  const activity = run.activity ? ACTIVITIES[run.activity.id] : null;
   const energy = 0.6 + 0.4 * (run.morale / maxMorale());
-  run.day -= 1;
-  run.activity.left -= 1;
-  run.sinceEncounter += 1;
+  run.minute += minutes;
+  run.sinceEncounter += minutes;
 
   run.members.forEach((member, index) => {
-    let offset = 0;
+    const isPresident = index === 0;
+    if (isPresident && run.muted > 0) return; // 마이크가 없으면 연설이 들리지 않습니다.
+    const effect = activity || (isPresident ? SPEECH_ONLY : {});
     for (const stat of STATS) {
-      if (!activity[stat]) continue;
-      const amount = memberStat(member, stat) * activity[stat] * energy * (0.8 + Math.random() * 0.4);
+      if (!effect[stat]) continue;
+      const amount = memberStat(member, stat) * effect[stat] * energy
+        * SETTINGS.gainPerMinute * minutes * (0.8 + Math.random() * 0.4);
       run.stats[stat] += amount;
-      if (amount >= 1) addPopup(index, `+${Math.round(amount)}`, STAT_COLORS[stat], offset++);
+      collectPopup(index, stat, amount, "", STAT_COLORS[stat]);
     }
-    if (activity.funds) {
-      const amount = Math.round(1 + memberStat(member, "unity") * 0.7);
+    if (effect.funds) {
+      const amount = (0.5 + memberStat(member, "unity") * 0.35) * minutes;
       run.funds += amount;
-      addPopup(index, `+${amount}만원`, "#a6e07a", offset++);
+      collectPopup(index, "funds", amount, "만원", "#a6e07a");
     }
   });
-  // 일하다가 게임이 끝나지는 않도록 1은 남깁니다.
-  run.morale = activity.rest
-    ? Math.min(maxMorale(), run.morale + 14)
-    : Math.max(Math.min(run.morale, 1), run.morale - 1.5);
+  run.muted = Math.max(0, run.muted - minutes);
 
-  if (run.activity.left <= 0) finishActivity(activity);
-  if (run.day <= 0) return holdAssembly();
-  if (!activity.rest && shouldEncounter()) return startEncounter();
+  if (activity) {
+    // 활동만으로 게임이 끝나지는 않도록 사기 1은 남깁니다.
+    run.morale = activity.rest
+      ? Math.min(maxMorale(), run.morale + 4 * minutes)
+      : Math.max(Math.min(run.morale, 1), run.morale - SETTINGS.moralePerMinute * minutes);
+    run.activity.left -= minutes;
+  }
+  const finished = activity && run.activity.left <= 0;
+  if (finished) finishActivity(activity);
+  if (run.minute >= totalMinutes()) return holdAssembly();
+  if (shouldEncounter()) return startEncounter();
   saveRun();
   renderGame();
-  if (run.phase === "plan") focusDefault();
+  // 다른 버튼을 고르고 있었다면 그대로 둡니다.
+  if (finished && [pauseButton, document.body].includes(document.activeElement)) focusDefault();
 }
 
 function finishActivity(activity) {
@@ -419,12 +455,12 @@ function finishActivity(activity) {
   if (!activity.rest) {
     for (const member of run.members) {
       member.xp += 1;
-      if (member.xp < 3) continue;
+      if (member.xp < SETTINGS.activitiesPerLevel) continue;
       member.xp = 0;
       member.level += 1;
       const best = STATS.reduce((a, b) => (activity[b] > activity[a] ? b : a));
       member[best] += 1;
-      text = `${activity.name} 완료! 임원들의 ${STAT_NAMES[best]} 능력이 올랐습니다.`;
+      text = `${activity.name} 완료! ${STAT_NAMES[best]} 능력이 오른 임원이 있습니다.`;
     }
   }
   setMessage(text);
@@ -454,7 +490,7 @@ function statText(member) {
 function openRecruit() {
   openDialog({
     title: "임원 영입",
-    text: `함께할 임원을 고르세요. 자금 ${run.funds}만원, 인원 ${run.members.length}/${SETTINGS.maxMembers}명`,
+    text: `함께할 임원을 고르세요. 자금 ${Math.floor(run.funds)}만원, 인원 ${run.members.length}/${SETTINGS.maxMembers}명`,
     stacked: true,
     buttons: [
       ...run.candidates.map((recruit) => ({
@@ -482,17 +518,17 @@ function holdAssembly() {
   const score = assemblyScore();
   const result = `참여 ${toPeople(score)}명 / 정족수 ${toPeople(info.target)}명`;
   if (score < info.target) {
-    return endRun("총회 무산", `${info.name}에 정족수가 모이지 않았습니다.\n${result}`, 1);
+    return endRun("총회 무산", `0시가 되었지만 ${info.name}에 정족수가 모이지 않았습니다.\n${result}`, 1);
   }
   const points = run.stage + 1;
   if (run.stage === STAGES.length) {
-    return endRun("전국 학생총회 성사!", `모든 총회를 성공시켰습니다. 축하합니다!\n${result}`, points + 3);
+    return endRun("전국 학생총회 성사!", `0시까지 정족수를 지켜 모든 총회를 성공시켰습니다!\n${result}`, points + 3);
   }
   skills.points += points;
   run.phase = "reward";
   run.activity = null;
   run.reward = {
-    text: `${info.name} 성사! ${result}\n스킬 포인트 +${points}. 다음 총회에 가져갈 보상을 고르세요.`,
+    text: `0시, ${info.name} 성사! ${result}\n스킬 포인트 +${points}. 다음 총회에 가져갈 보상을 고르세요.`,
     options: shuffle(Object.keys(REWARDS).filter((id) => id !== "alumni" || run.members.length < SETTINGS.maxMembers)).slice(0, 3),
   };
   saveSkills();
@@ -541,7 +577,9 @@ function openReward() {
 
 function startNextStage(rewardId) {
   run.stage += 1;
-  run.day = SETTINGS.stageDays;
+  run.minute = 0;
+  run.muted = 0;
+  tickTimer = 0;
   run.stats = { promo: 0, logic: 0, unity: 0 };
   run.funds += 20;
   run.morale = Math.min(maxMorale(), run.morale + 40);
@@ -550,7 +588,7 @@ function startNextStage(rewardId) {
   run.sinceEncounter = 0;
   REWARDS[rewardId].apply();
   refreshCandidates();
-  setMessage(`${stageInfo().name} 준비를 시작합니다. 자금 20만원을 지원받았습니다.`);
+  setMessage(`${stageInfo().name} 시작! 다시 저녁 8시입니다. 자금 20만원을 지원받았습니다.`);
   saveRun();
   renderGame();
 }
@@ -574,24 +612,24 @@ function endRun(title, text, points) {
 }
 
 // ===== 방해꾼 대결 =====
-// 좌표는 가로 320, 세로 180을 기준으로 합니다.
+// 방해꾼은 마이크를 뺏거나(mic) 단상을 점령하려(podium) 합니다. 대결 중에는 시계가 멈춥니다.
+// 그림 좌표는 가로 320, 세로 180을 기준으로 합니다.
 const SCENE_WIDTH = 320;
 const SCENE_HEIGHT = 180;
-const GROUND = 158;
-const held = { left: false, right: false };
-let pointerX = null;
+const pad = document.getElementById("pad");
 
 function shouldEncounter() {
   if (run.sinceEncounter < SETTINGS.encounterMinGap) return false;
-  if (run.sinceEncounter >= SETTINGS.encounterMaxGap + run.guard * 4) return true;
-  return Math.random() < SETTINGS.encounterChance * 0.7 ** run.guard;
+  if (run.sinceEncounter >= SETTINGS.encounterMaxGap + run.guard * 6) return true;
+  return Math.random() < SETTINGS.encounterChance * 0.6 ** run.guard;
 }
 
 function startEncounter() {
-  const kinds = Object.keys(ENEMIES).filter((id) => ENEMIES[id].fromStage <= run.stage);
-  const kind = pick(kinds);
+  const kind = pick(Object.keys(ENEMIES).filter((id) => ENEMIES[id].fromStage <= run.stage));
+  // 마이크가 없는 동안에는 단상만 노립니다.
+  const attack = run.muted > 0 ? "podium" : pick(Object.keys(ATTACKS));
   run.met[kind] = (run.met[kind] || 0) + 1;
-  run.encounter = { kind, name: ENEMIES[kind].name + run.met[kind], back: run.phase };
+  run.encounter = { kind, attack, name: ENEMIES[kind].name + run.met[kind], back: run.phase };
   run.phase = "encounter";
   run.sinceEncounter = 0;
   saveRun();
@@ -599,26 +637,19 @@ function startEncounter() {
 }
 
 function beginBattle() {
-  const enemy = ENEMIES[run.encounter.kind];
+  const { kind, attack, name } = run.encounter;
   battle = {
-    enemy,
-    name: run.encounter.name,
+    enemy: ENEMIES[kind],
+    attack,
+    name,
     state: "ready", // ready → fight → done
     timer: 2.2,
     won: false,
-    x: SCENE_WIDTH / 2,
-    items: [],
-    spawn: 0,
-    lives: SETTINGS.dodgeLives,
-    hurt: 0,
-    gauge: 50,
+    gauge: 50 + skills.levels.agility * 4, // 100이 되면 승리, 0이 되면 패배
+    side: null, // 마지막으로 누른 방향
     push: 0,
   };
-  held.left = held.right = false;
-  pointerX = null;
-  setMessage(enemy.mode === "dodge"
-    ? `${battle.name} 등장! ← → 키, 버튼, 끌기로 피하세요.`
-    : `${battle.name} 등장! 스페이스바나 버튼을 연타해 밀어내세요.`);
+  setMessage(`${josa(name, "이", "가")} ${ATTACKS[attack].warning} ← →를 번갈아 연타하세요.`);
   document.activeElement?.blur();
   window.scrollTo(0, 0);
   renderGame();
@@ -626,15 +657,14 @@ function beginBattle() {
 
 function updateBattle(dt) {
   battle.timer -= dt;
-  battle.hurt = Math.max(0, battle.hurt - dt);
   battle.push = Math.max(0, battle.push - dt * 8);
   if (battle.state === "ready") {
     if (battle.timer > 0) return;
     battle.state = "fight";
-    battle.timer = battle.enemy.mode === "dodge" ? SETTINGS.dodgeSeconds : SETTINGS.mashSeconds;
+    battle.timer = SETTINGS.battleSeconds;
   } else if (battle.state === "fight") {
-    if (battle.enemy.mode === "dodge") updateDodge(dt);
-    else updateMash(dt);
+    battle.gauge -= (12 + run.stage * 2.5 + battle.enemy.strength) * dt;
+    if (battle.gauge <= 0 || battle.timer <= 0) endBattle(false);
   } else if (battle.timer <= 0) {
     finishEncounter(battle.won);
   }
@@ -644,71 +674,44 @@ function endBattle(won) {
   battle.state = "done";
   battle.won = won;
   battle.timer = 1.4;
-  battle.items = [];
+  battle.gauge = won ? 100 : 0;
 }
 
-function updateDodge(dt) {
-  const moveSpeed = 130 * (1 + skills.levels.agility * 0.1);
-  let direction = Number(held.right) - Number(held.left);
-  let step = moveSpeed * dt;
-  if (!direction && pointerX !== null) {
-    direction = Math.sign(pointerX - battle.x);
-    step = Math.min(step, Math.abs(pointerX - battle.x));
-  }
-  battle.x = Math.max(12, Math.min(SCENE_WIDTH - 12, battle.x + direction * step));
-
-  battle.spawn -= dt;
-  if (battle.spawn <= 0) {
-    battle.spawn = 0.52 - run.stage * 0.045;
-    // 셋 중 하나는 지금 서 있는 곳을 노립니다.
-    const x = Math.random() < 0.33 ? battle.x : 12 + Math.random() * (SCENE_WIDTH - 24);
-    battle.items.push({ x, y: 38, speed: 75 + run.stage * 9 + Math.random() * 30 });
-  }
-
-  battle.items = battle.items.filter((item) => {
-    item.y += item.speed * dt;
-    const touching = Math.abs(item.x - battle.x) < 12 && item.y > GROUND - 28 && item.y < GROUND;
-    if (touching && battle.hurt <= 0) {
-      battle.lives -= 1;
-      battle.hurt = 0.8;
-      run.morale = Math.max(0, run.morale - SETTINGS.hitMorale);
-      renderGame();
-      return false;
-    }
-    return item.y < GROUND + 4;
-  });
-
-  if (battle.lives <= 0) endBattle(false);
-  else if (battle.timer <= 0) endBattle(true);
-}
-
-function updateMash(dt) {
-  battle.gauge -= (10 + run.stage * 2.5 + battle.enemy.strength) * dt;
-  if (battle.gauge <= 0 || battle.timer <= 0) endBattle(false);
-}
-
-function mash() {
-  if (battle?.state !== "fight" || battle.enemy.mode !== "mash" || paused) return;
-  battle.gauge += SETTINGS.mashPower * (1 + skills.levels.grit * 0.1);
+// 왼쪽과 오른쪽을 번갈아 눌러야 힘이 들어갑니다.
+function mash(side) {
+  if (battle?.state !== "fight" || paused || battle.side === side) return;
+  battle.side = side;
   battle.push = 1;
+  battle.gauge += SETTINGS.mashPower * (1 + skills.levels.grit * 0.1);
+  showNextSide();
   if (battle.gauge >= 100) endBattle(true);
 }
 
+function showNextSide() {
+  for (const button of pad.children) {
+    button.classList.toggle("used", battle?.side === button.dataset.side);
+  }
+}
+
 function finishEncounter(won) {
-  const { name, back } = run.encounter;
+  const { name, attack, back } = run.encounter;
   battle = null;
   run.encounter = null;
   run.phase = back;
-  dayTimer = 0;
   if (won) {
-    const bonus = 3 + run.stage * 2;
+    const bonus = 1 + run.stage;
     for (const stat of STATS) run.stats[stat] += bonus;
-    run.funds += 5;
-    setMessage(`${josa(name, "을", "를")} 물리쳤습니다! 모든 준비도 +${bonus}, 후원금 5만원`);
+    run.funds += 3;
+    setMessage(`${josa(name, "을", "를")} 물리쳤습니다! 모든 준비도 +${bonus}, 후원금 3만원`);
   } else {
-    for (const stat of STATS) run.stats[stat] *= 0.95;
     run.morale -= SETTINGS.loseMorale;
-    setMessage(`${name}에게 당했습니다. 사기와 준비도가 떨어졌습니다.`);
+    if (attack === "mic") {
+      run.muted = SETTINGS.muteMinutes;
+      setMessage(`${name}에게 마이크를 뺏겼습니다. 새 마이크가 올 때까지 ${SETTINGS.muteMinutes}분 걸립니다.`);
+    } else {
+      for (const stat of STATS) run.stats[stat] *= 0.95;
+      setMessage(`${name}에게 단상을 뺏겨 어수선해졌습니다. 모인 인원이 줄었습니다.`);
+    }
   }
   if (run.morale <= 0) {
     return endRun("학생회 해산", `${name}의 방해로 사기가 바닥나 더는 버틸 수 없습니다.`, 1);
@@ -732,9 +735,9 @@ document.addEventListener("keydown", (event) => {
 
   const inBattle = battle && currentScreen === "game" && !dialog.open;
   if (inBattle && !paused) {
-    if (event.key === "ArrowLeft") held.left = true;
-    if (event.key === "ArrowRight") held.right = true;
-    if (event.key === " " && !event.repeat) mash(); // 꾹 누르기는 연타로 치지 않습니다.
+    // 꾹 누르기는 연타로 치지 않습니다.
+    if (event.key === "ArrowLeft" && !event.repeat) mash("left");
+    if (event.key === "ArrowRight" && !event.repeat) mash("right");
     if (event.key.startsWith("Arrow") || event.key === " ") event.preventDefault();
     return;
   }
@@ -750,45 +753,21 @@ document.addEventListener("keydown", (event) => {
   buttons[next].focus();
 });
 
-document.addEventListener("keyup", (event) => {
-  if (event.key === "ArrowLeft") held.left = false;
-  if (event.key === "ArrowRight") held.right = false;
-});
-
-function releaseAll() {
-  held.left = held.right = false;
-  pointerX = null;
-}
-window.addEventListener("blur", releaseAll);
-window.addEventListener("pointerup", releaseAll);
-window.addEventListener("pointercancel", releaseAll);
-
-document.querySelectorAll("[data-hold]").forEach((button) => {
+for (const button of pad.children) {
   button.addEventListener("pointerdown", (event) => {
     event.preventDefault();
-    held.left = held.right = false;
-    held[button.dataset.hold] = true;
+    mash(button.dataset.side);
   });
   button.addEventListener("contextmenu", (event) => event.preventDefault());
-});
-document.getElementById("mash").addEventListener("pointerdown", (event) => {
-  event.preventDefault();
-  mash();
-});
-
-const scene = document.getElementById("scene");
-function trackPointer(event) {
-  const box = scene.getBoundingClientRect();
-  pointerX = ((event.clientX - box.left) / box.width) * SCENE_WIDTH;
 }
+
+// 그림의 왼쪽 절반과 오른쪽 절반을 번갈아 두드려도 됩니다.
+const scene = document.getElementById("scene");
 scene.addEventListener("pointerdown", (event) => {
   if (!battle) return;
   event.preventDefault();
-  if (battle.enemy.mode === "mash") mash();
-  else trackPointer(event);
-});
-scene.addEventListener("pointermove", (event) => {
-  if (battle && event.buttons) trackPointer(event);
+  const box = scene.getBoundingClientRect();
+  mash(event.clientX < box.left + box.width / 2 ? "left" : "right");
 });
 
 // ===== 게임 화면 표시 =====
@@ -812,12 +791,12 @@ for (const [id, activity] of Object.entries(ACTIVITIES)) {
   if (activity.funds) effects.push("자금");
   if (activity.rest) effects.push("사기 회복");
   const cost = activity.cost ? `${activity.cost}만원` : "무료";
-  const button = makeButton(activity.name, `${effects.join("+")}, ${activity.days}일, ${cost}`);
+  const button = makeButton(activity.name, `${effects.join("+")}, ${activity.minutes}분, ${cost}`);
   button.addEventListener("click", () => chooseActivity(id));
   activityButtons[id] = button;
   commandBox.append(button);
 }
-const recruitButton = makeButton("임원 영입", "날짜가 지나지 않음");
+const recruitButton = makeButton("임원 영입", "고르는 동안 시간 멈춤");
 recruitButton.className = "wide";
 recruitButton.addEventListener("click", openRecruit);
 commandBox.append(recruitButton);
@@ -826,8 +805,8 @@ function renderGame() {
   if (!run) return;
   const info = stageInfo();
   setText("stage-name", `${run.stage}. ${info.name}`);
-  setText("days", run.day);
-  setText("funds", run.funds);
+  setText("clock", clockText());
+  setText("funds", Math.floor(run.funds));
   setText("morale", `${Math.max(0, Math.ceil(run.morale))}/${maxMorale()}`);
   setText("forecast", toPeople(assemblyScore()));
   setText("quorum", toPeople(info.target));
@@ -846,21 +825,19 @@ function renderGame() {
   pauseButton.textContent = paused ? "계속하기" : "일시정지";
   setText("speed", `속도 ×${speed}`);
 
-  const mode = battle?.enemy.mode;
   commandBox.hidden = Boolean(battle);
-  document.getElementById("pad-dodge").hidden = mode !== "dodge";
-  document.getElementById("pad-mash").hidden = mode !== "mash";
+  pad.hidden = !battle;
+  showNextSide();
 }
 
 function updateGame(dt) {
   if (!run || paused || dialog.open) return;
   popups = popups.filter((popup) => (popup.age += dt * speed) < 1.1);
   if (battle) return updateBattle(dt); // 대결은 배속의 영향을 받지 않습니다.
-  if (run.phase !== "work") return;
-  dayTimer += dt * speed;
-  if (dayTimer >= SETTINGS.daySeconds) {
-    dayTimer = 0;
-    passDay();
+  tickTimer += dt * speed;
+  if (tickTimer >= tickSeconds()) {
+    tickTimer = 0;
+    passTick();
   }
 }
 
@@ -890,9 +867,22 @@ function label(text, x, y, size, color, outline) {
   pen.fillStyle = color;
   pen.fillText(text, x, y);
 }
-function memberX(index) { return SCENE_WIDTH / 2 + (index - (run.members.length - 1) / 2) * 58; }
-function addPopup(index, text, color, offset) {
-  popups.push({ x: memberX(index) + (offset - 0.5) * 18, text, color, age: -offset * 0.12 });
+// 학생회장은 단상 가운데, 임원들은 단상 양옆에 섭니다.
+const PODIUM = { x: 160, top: 90, half: 50 };
+function memberSpot(index) {
+  if (index === 0) return { x: PODIUM.x, y: PODIUM.top };
+  return { x: [86, 234, 30, 290][index - 1], y: 113 };
+}
+
+function collectPopup(index, key, amount, unit, color) {
+  const id = `${index}-${key}`;
+  popupSums[id] = (popupSums[id] || 0) + amount;
+  const whole = Math.floor(popupSums[id]);
+  if (whole < 1) return;
+  popupSums[id] -= whole;
+  const spot = memberSpot(index);
+  const shift = { promo: -16, logic: 0, unity: 16, funds: 0 }[key];
+  popups.push({ x: spot.x + shift - (index ? 0 : 38), y: spot.y - 38, text: `+${whole}${unit}`, color, age: 0 });
 }
 
 // (x, y)는 두 발 사이의 바닥 위치입니다.
@@ -902,14 +892,17 @@ function drawCharacter(x, y, look, options = {}) {
   rect("#2b2f42", x - 5, y - 7, 4, 7 - Math.max(0, step));
   rect("#2b2f42", x + 1, y - 7, 4, 7 - Math.max(0, -step));
   rect(look.shirt, x - 7, y - 18, 14, 12);
-  rect(skin, x - 9, y - 17, 2, 8);
-  rect(skin, x + 7, y - 17, 2, 8);
+  if (!options.hideArms) {
+    rect(skin, x - 9, y - 17, 2, 8);
+    rect(skin, x + 7, y - 17, 2, 8);
+  }
   rect(skin, x - 8, y - 32, 16, 14);
   rect(look.hair, x - 9, y - 35, 18, 6);
   rect(look.hair, x - 9, y - 30, 2, 7);
   rect(look.hair, x + 7, y - 30, 2, 7);
   rect("#1c1a20", x - 4, y - 26, 2, 3);
   rect("#1c1a20", x + 2, y - 26, 2, 3);
+  if (options.mouth) rect("#8f1621", x - 2, y - 22, 4, options.mouth);
   if (options.angry) {
     rect("#1c1a20", x - 6, y - 29, 4, 1);
     rect("#1c1a20", x + 2, y - 29, 4, 1);
@@ -921,127 +914,206 @@ function drawCharacter(x, y, look, options = {}) {
   }
 }
 
-function drawOffice(time) {
-  rect("#e9dcc0", 0, 0, SCENE_WIDTH, 112);
-  rect("#cdb98f", 0, 108, SCENE_WIDTH, 4);
-  rect("#a9794f", 0, 112, SCENE_WIDTH, 68);
-  for (let y = 122; y < 180; y += 14) rect("#9c6d45", 0, y, SCENE_WIDTH, 1);
+function drawMic(x, y) {
+  rect("#1c1a20", x - 1, y, 3, 8);
+  rect("#c9ced9", x - 2, y - 4, 5, 5);
+}
 
-  // 밤의 캠퍼스가 보이는 창문
-  rect("#8b6b47", 18, 20, 74, 48);
-  rect("#1d2747", 21, 23, 68, 42);
-  rect("#141b33", 30, 46, 50, 19);
-  for (let i = 0; i < 5; i++) rect(i % 2 ? "#ffc96b" : "#2c365a", 34 + i * 9, 51, 5, 5);
-  rect("#8b6b47", 54, 23, 2, 42);
+// 마이크를 들고 열변을 토하는 학생회장
+function drawPresident(time) {
+  const { x, y } = memberSpot(0);
+  const beat = paused ? 0 : time;
+  const bob = Math.round(Math.abs(Math.sin(beat * 5)) * 2);
+  const top = y - bob;
+  const skin = "#f1c9a5";
+  drawCharacter(x, top, LOOKS[0], {
+    headband: true, hideArms: true, mouth: 1 + Math.round(Math.abs(Math.sin(beat * 9)) * 3),
+  });
+  // 왼팔은 주먹을 들었다 내리며 호소합니다.
+  const raised = Math.sin(beat * 3.2) > -0.2;
+  if (raised) {
+    rect(LOOKS[0].shirt, x - 11, top - 24, 4, 9);
+    rect(skin, x - 12, top - 30 - Math.round(Math.sin(beat * 10)), 5, 6);
+  } else {
+    rect(LOOKS[0].shirt, x - 15, top - 18, 8, 4);
+    rect(skin, x - 19, top - 19, 5, 5);
+  }
+  rect(LOOKS[0].shirt, x + 7, top - 17, 4, 5);
+  rect(skin, x + 6, top - 19, 5, 4);
+  if (run.muted > 0) {
+    label("마이크 없음!", x + 44, y - 26, 9, "#ff8397", "#1c1a20");
+    return;
+  }
+  drawMic(x + 7, top - 22);
+  // 퍼져 나가는 목소리
+  for (let i = 0; i < 3; i++) {
+    const wave = (beat * 2 + i / 3) % 1;
+    pen.globalAlpha = 1 - wave;
+    rect("#ffc96b", x + 14 + wave * 12, top - 24 - wave * 4, 2, 5 + wave * 8);
+  }
+  pen.globalAlpha = 1;
 
-  // 현수막과 게시판
-  rect("#f3eee1", 108, 14, 104, 20);
-  rect("#c4202e", 108, 14, 104, 2);
-  rect("#c4202e", 108, 32, 104, 2);
-  label(stageInfo().name, 160, 28, 11, "#1c1a20");
-  rect("#8b6b47", 230, 20, 72, 48);
-  rect("#c79a63", 233, 23, 66, 42);
-  rect("#f3eee1", 238, 27, 18, 14);
-  rect("#ffb454", 261, 28, 14, 18);
-  rect("#6bbcff", 280, 27, 14, 12);
-  rect("#ff8397", 240, 46, 14, 14);
-  rect("#f3eee1", 262, 50, 30, 11);
+  const speech = SPEECHES[Math.floor(beat / 4) % SPEECHES.length];
+  pen.font = '8.5px "Black Han Sans", "Malgun Gothic", sans-serif';
+  const boxWidth = pen.measureText(speech).width + 10;
+  rect("#f3eee1", 192, 47, boxWidth, 15);
+  rect("#f3eee1", 188, 56, 4, 3);
+  label(speech, 192 + boxWidth / 2, 58, 8.5, "#1c1a20");
+}
 
-  const working = run.phase === "work" && !paused;
+// 모인 인원이 정족수에 가까울수록 단상 앞이 꽉 찹니다.
+function drawCrowd(time) {
+  const ratio = Math.min(1, assemblyScore() / stageInfo().target);
+  let id = 1;
+  for (let row = 0; row < 3; row++) {
+    for (let x = 6 + row * 5; x < SCENE_WIDTH; x += 13) {
+      id += 1;
+      if (noise(id + 40) > 0.06 + ratio * 0.94) continue;
+      const jump = paused ? 0 : Math.round(Math.abs(Math.sin(time * 3 + noise(id) * 9)) * 2);
+      const y = 150 + row * 13 - jump;
+      rect(["#33405f", "#3f3550", "#2f4a4a", "#54414a"][id % 4], x - 6, y + 5, 12, 26);
+      rect(["#1f1b26", "#3a2820", "#23202e"][id % 3], x - 4, y - 4, 9, 10);
+      if (noise(id + 90) < 0.4) {
+        rect("#efe6d2", x + 6, y - 2, 2, 6);
+        rect("#ffc96b", x + 6, y - 6, 2, 4);
+      }
+    }
+  }
+}
+
+function drawPlaza() {
+  rect("#17203d", 0, 0, SCENE_WIDTH, 86);
+  rect("#10162c", 8, 36, 304, 50);
+  for (let row = 0; row < 3; row++) {
+    for (let i = 0; i < 19; i++) {
+      rect(noise(row * 19 + i + 7) > 0.78 ? "#a9824a" : "#1f2743", 15 + i * 16, 42 + row * 13, 7, 7);
+    }
+  }
+  rect("#454c66", 0, 86, SCENE_WIDTH, 94);
+  // 단상 위 조명
+  pen.fillStyle = "rgb(255 226 161 / 0.13)";
+  pen.beginPath();
+  pen.moveTo(146, 26);
+  pen.lineTo(174, 26);
+  pen.lineTo(218, PODIUM.top);
+  pen.lineTo(102, PODIUM.top);
+  pen.fill();
+  // 스피커와 단상
+  for (const x of [98, 212]) {
+    rect("#0d1122", x, 72, 11, 34);
+    rect("#4a5168", x + 2, 76, 7, 7);
+    rect("#4a5168", x + 2, 88, 7, 10);
+  }
+  rect("#9c6d45", PODIUM.x - PODIUM.half, PODIUM.top, PODIUM.half * 2, 3);
+  rect("#6b472c", PODIUM.x - PODIUM.half, PODIUM.top + 3, PODIUM.half * 2, 15);
+}
+
+function drawRally(time) {
+  drawPlaza();
+  rect("#8d8674", 100, 6, 2, 84);
+  rect("#8d8674", 218, 6, 2, 84);
+  rect("#f3eee1", 102, 7, 116, 19);
+  rect("#c4202e", 102, 7, 116, 2);
+  rect("#c4202e", 102, 24, 116, 2);
+  label(stageInfo().name, 160, 20.5, 11, "#1c1a20");
+  label(`학생회장 Lv.${run.members[0].level}`, 160, 103, 9, "#f3eee1");
+
+  drawPresident(time);
   run.members.forEach((member, index) => {
-    const x = memberX(index);
+    if (index === 0) return;
+    const { x, y } = memberSpot(index);
+    const working = run.activity && !paused;
     const bob = working ? Math.round(Math.abs(Math.sin(time * 6 + index * 1.3)) * 2) : 0;
-    drawCharacter(x, 142 - bob, LOOKS[member.look], { headband: index === 0 });
-    rect("#7a5232", x - 23, 128, 46, 4);
-    rect("#5f3e25", x - 21, 132, 42, 20);
-    rect("#39415f", x + 6, 121, 13, 7);
-    rect("#8fa0cc", x + 11, 123, 3, 2);
+    drawCharacter(x, y - bob, LOOKS[member.look]);
     // 좁은 화면에서도 읽히도록 이름을 두 줄로 나눠 크게 씁니다.
     const words = member.name.split(" ");
-    const last = words.length > 1 ? words.pop() : "";
-    label(words.join(" "), x, 163, 10, "#f3eee1", "#4a2f1b");
-    label(`${last} Lv.${member.level}`.trim(), x, 175, 10, "#f3eee1", "#4a2f1b");
+    const last = words.pop();
+    label(words.join(" "), x, y + 10, 9, "#f3eee1", "#1c1a20");
+    label(`${last} Lv.${member.level}`, x, y + 20, 9, "#f3eee1", "#1c1a20");
   });
+  drawCrowd(time);
 
   if (run.activity) {
     const activity = ACTIVITIES[run.activity.id];
-    const done = (activity.days - run.activity.left + dayTimer / SETTINGS.daySeconds) / activity.days;
-    label(activity.name, 160, 50, 11, "#1c1a20");
-    rect("#1c1a20", 110, 55, 100, 7);
-    rect("#c4202e", 111, 56, 98 * Math.min(1, done), 5);
+    const passed = activity.minutes - run.activity.left
+      + (tickTimer / tickSeconds()) * SETTINGS.tickMinutes;
+    label(activity.name, 48, 17, 10, "#ffc96b", "#1c1a20");
+    rect("#0d1122", 8, 22, 80, 7);
+    rect("#c4202e", 9, 23, 78 * Math.min(1, passed / activity.minutes), 5);
   }
   for (const popup of popups) {
-    if (popup.age < 0) continue;
     pen.globalAlpha = Math.min(1, (1.1 - popup.age) * 3);
-    label(popup.text, popup.x, 100 - popup.age * 22, 10, popup.color, "#1c1a20");
+    label(popup.text, popup.x, popup.y - popup.age * 14, 10, popup.color, "#1c1a20");
     pen.globalAlpha = 1;
   }
 }
 
-function drawEnemy(x, y, enemy, time) {
-  for (let i = 0; i < enemy.count; i++) {
-    const offset = (i - (enemy.count - 1) / 2) * 20;
-    drawCharacter(x + offset, y + (i % 2) * 4, { hair: "#1c1a20", shirt: enemy.color }, {
-      angry: true, step: Math.sin(time * 12 + i) * 2,
-    });
-  }
-}
-
 function drawBattle(time) {
-  const { enemy, state } = battle;
-  const president = LOOKS[0];
-  rect("#1d2747", 0, 0, SCENE_WIDTH, 110);
-  rect("#141b33", 40, 58, 240, 52);
-  for (let i = 0; i < 14; i++) rect(i % 4 === 1 ? "#a9824a" : "#262d47", 50 + i * 16, 70, 8, 9);
-  rect("#4a5168", 0, 110, SCENE_WIDTH, 70);
-  rect("#5b637d", 0, GROUND + 2, SCENE_WIDTH, 2);
+  const { enemy, state, attack, gauge } = battle;
+  const lean = battle.push * (battle.side === "left" ? -3 : 3);
+  const top = PODIUM.top;
+  const foe = { hair: "#1c1a20", shirt: enemy.color };
+  const foeStep = Math.sin(time * 12) * 2;
 
-  if (enemy.mode === "dodge") {
-    drawEnemy(160 + Math.sin(time * 1.5) * 60, 58, enemy, time);
-    for (const item of battle.items) {
-      if (enemy.item === "paper") {
-        rect("#e6e1d3", item.x - 7, item.y - 5, 14, 10);
-        rect("#3a3a42", item.x - 5, item.y - 3, 10, 2);
-        rect("#9a968c", item.x - 5, item.y + 1, 7, 1);
-      } else {
-        rect("#f3eee1", item.x - 5, item.y - 7, 10, 14);
-        rect("#c4202e", item.x - 3, item.y - 5, 6, 2);
-        rect("#9a968c", item.x - 3, item.y - 1, 6, 1);
-        rect("#9a968c", item.x - 3, item.y + 2, 6, 1);
-      }
+  // 단상을 크게 비춥니다.
+  pen.save();
+  pen.translate(160, 142);
+  pen.scale(1.75, 1.75);
+  pen.translate(-160, -top);
+  drawPlaza();
+  if (attack === "mic") {
+    // 마이크를 사이에 둔 줄다리기. 이기고 있으면 학생회장 쪽으로 끌려옵니다.
+    const pull = (50 - gauge) * 0.28;
+    const micX = 160 + pull + lean;
+    const presidentX = 142 + pull * 0.6 + lean;
+    const won = state === "done" && battle.won;
+    const lost = state === "done" && !battle.won;
+    const foeX = won ? 226 : 178 + pull * 0.6 + lean;
+    for (let i = enemy.count - 1; i >= 0; i--) {
+      drawCharacter(foeX + i * 15, won ? top + 18 : top, foe, { angry: true, hideArms: i === 0, step: foeStep });
     }
-    const moving = held.left || held.right || pointerX !== null;
-    if (battle.hurt <= 0 || Math.floor(time * 12) % 2) {
-      drawCharacter(battle.x, GROUND, president, {
-        headband: true, step: moving ? Math.sin(time * 18) * 3 : 0,
-      });
-    }
-    if (state === "fight") {
-      label(`남은 시간 ${Math.ceil(battle.timer)}초`, 44, 14, 10, "#f3eee1");
-      label(`남은 기회 ${battle.lives}`, 284, 14, 10, "#ff8397");
-    }
+    drawCharacter(presidentX, top, LOOKS[0], { headband: true, hideArms: true, mouth: 3, step: lean });
+    const holdX = won ? presidentX + 14 : lost ? foeX - 14 : micX;
+    if (!lost) rect("#f1c9a5", presidentX + 7, top - 16, Math.max(3, holdX - presidentX - 7), 3);
+    if (!won) rect("#f1c9a5", holdX, top - 14, Math.max(3, foeX - 7 - holdX), 3);
+    drawMic(holdX, top - 18);
   } else {
-    const front = 60 + battle.gauge * 2; // 게이지에 따라 맞붙은 위치가 움직입니다.
-    drawCharacter(front - 14 + battle.push * 3, GROUND, president, { headband: true, step: battle.push * 3 });
-    drawEnemy(front + 14 + (enemy.count - 1) * 10 + battle.push * 4, GROUND, enemy, time);
-    rect("#0d1122", 58, 22, 204, 14);
-    rect("#6f3bb0", 60, 24, 200, 10);
-    rect("#c4202e", 60, 24, Math.max(0, Math.min(200, battle.gauge * 2)), 10);
-    if (state === "fight") label(`연타! 남은 시간 ${Math.ceil(battle.timer)}초`, 160, 15, 10, "#f3eee1");
+    // 게이지가 낮아질수록 방해꾼이 단상 안쪽으로 밀고 들어옵니다.
+    const lost = state === "done" && !battle.won;
+    const distance = 20 + gauge * 0.46;
+    const presidentX = lost ? 104 : 160 + lean;
+    drawCharacter(presidentX, lost ? top + 18 : top, LOOKS[0], { headband: true, mouth: 3, step: lean });
+    drawMic(presidentX + 8, (lost ? top + 18 : top) - 20);
+    for (let i = 0; i < enemy.count; i++) {
+      const side = i % 2 ? -1 : 1;
+      const x = 160 + side * (distance + Math.floor(i / 2) * 15);
+      const onPodium = Math.abs(x - 160) < PODIUM.half + 4;
+      drawCharacter(x, onPodium ? top : top + 18, foe, { angry: true, step: foeStep });
+    }
   }
+  pen.restore();
 
-  if (state === "ready") {
-    label(`${battle.name} 등장!`, 160, 92, 24, "#f3eee1", "#c4202e");
-    label(enemy.mode === "dodge" ? "좌우로 움직여 피하세요" : "연타해서 밀어내세요", 160, 112, 12, "#ffc96b", "#1c1a20");
-  } else if (state === "done") {
-    label(battle.won ? "물리쳤다!" : "당했다...", 160, 98, 28, battle.won ? "#ffc96b" : "#b9bfd2", "#1c1a20");
+  rect("#0d1122", 58, 20, 204, 14);
+  rect("#6f3bb0", 60, 22, 200, 10);
+  rect("#c4202e", 60, 22, Math.max(0, Math.min(200, gauge * 2)), 10);
+  if (state === "fight") {
+    label(`${attack === "mic" ? "마이크를" : "단상을"} 지켜라! ${Math.ceil(battle.timer)}초`, 160, 14, 10, "#f3eee1", "#1c1a20");
+    label("←", 40, 34, 20, battle.side === "left" ? "#5b637d" : "#ffc96b", "#0d1122");
+    label("→", 280, 34, 20, battle.side === "right" ? "#5b637d" : "#ffc96b", "#0d1122");
+  } else if (state === "ready") {
+    label(`${battle.name} 등장!`, 160, 58, 22, "#f3eee1", "#c4202e");
+    label(ATTACKS[attack].warning, 160, 74, 11, "#ffc96b", "#1c1a20");
+    label("← → 번갈아 연타!", 160, 14, 11, "#f3eee1", "#1c1a20");
+  } else {
+    label(battle.won ? ATTACKS[attack].won : ATTACKS[attack].lost, 160, 62, 22,
+      battle.won ? "#ffc96b" : "#b9bfd2", "#1c1a20");
   }
 }
 
 function drawGame(time) {
   if (!run) return;
   if (battle) drawBattle(time);
-  else drawOffice(time);
+  else drawRally(time);
   if (paused) {
     rect("rgb(12 16 30 / 0.6)", 0, 0, SCENE_WIDTH, SCENE_HEIGHT);
     label("일시정지", 160, 98, 26, "#f3eee1");

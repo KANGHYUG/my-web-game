@@ -30,7 +30,7 @@
     <div class="game">
       <header class="hud">
         <h2 id="stage-name"></h2>
-        <span>총회까지 <strong id="days"></strong>일</span>
+        <span>시각 <strong id="clock"></strong></span>
         <span>자금 <strong id="funds"></strong>만원</span>
         <span>사기 <strong id="morale"></strong></span>
         <div class="hud-buttons">
@@ -40,7 +40,7 @@
         </div>
       </header>
 
-      <canvas id="scene" width="1280" height="720" aria-label="학생회실과 방해꾼 대결 화면"></canvas>
+      <canvas id="scene" width="1280" height="720" aria-label="학생총회 단상과 방해꾼 대결 화면"></canvas>
 
       <div class="panel">
         <div class="gauges">
@@ -48,18 +48,15 @@
           <div class="gauge logic"><span>논리</span><i><b id="bar-logic"></b></i><strong id="num-logic"></strong></div>
           <div class="gauge unity"><span>결속</span><i><b id="bar-unity"></b></i><strong id="num-unity"></strong></div>
         </div>
-        <p class="forecast">예상 참여 <strong id="forecast"></strong>명 / 정족수 <strong id="quorum"></strong>명</p>
+        <p class="forecast">모인 인원 <strong id="forecast"></strong>명 / 정족수 <strong id="quorum"></strong>명 (0시 마감)</p>
         <p id="message" class="message" role="status"></p>
 
         <div id="commands" class="commands"></div>
 
         <!-- 방해꾼 대결 때만 보이는 터치 버튼 -->
-        <div id="pad-dodge" class="pad" hidden>
-          <button type="button" data-hold="left" aria-label="왼쪽으로">◀</button>
-          <button type="button" data-hold="right" aria-label="오른쪽으로">▶</button>
-        </div>
-        <div id="pad-mash" class="pad" hidden>
-          <button type="button" id="mash">연타!</button>
+        <div id="pad" class="pad" hidden>
+          <button type="button" data-side="left" aria-label="왼쪽">◀</button>
+          <button type="button" data-side="right" aria-label="오른쪽">▶</button>
         </div>
       </div>
     </div>
