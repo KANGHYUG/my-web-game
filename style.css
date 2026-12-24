@@ -93,13 +93,13 @@ button {
   touch-action: manipulation;
 }
 
-button:hover,
+button:not(:disabled):hover,
 button:focus { background: var(--red); }
 button:focus { outline: none; }
 button:focus-visible { outline: 2px solid var(--cloth); outline-offset: 2px; }
 button:disabled { color: #8087a0; background: rgb(18 23 42 / 0.6); cursor: default; }
 
-/* ===== 게임, 스킬, 종료 화면 ===== */
+/* ===== 스킬, 종료 화면 ===== */
 .screen-sub {
   justify-content: center;
   gap: 16px;
@@ -123,16 +123,123 @@ dialog {
 }
 dialog::backdrop { background: rgb(8 10 20 / 0.7); }
 dialog h2 { font-size: 1.6rem; }
-dialog p { margin: 10px 0 20px; word-break: keep-all; }
+dialog p { margin: 10px 0 20px; word-break: keep-all; white-space: pre-line; }
 .dialog-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .dialog-buttons button { flex: 1 1 auto; padding-inline: 14px; font-size: 1rem; background: #4a4d5c; }
-.dialog-buttons button:hover,
+.dialog-buttons.stacked { flex-direction: column; }
+.dialog-buttons small { display: block; font-weight: 400; }
+.dialog-buttons button:disabled { background: #d5d0c4; color: #6d6a66; }
+.dialog-buttons button:not(:disabled):hover,
 .dialog-buttons button:focus { background: var(--red); }
 .dialog-buttons button:focus-visible { outline-color: var(--ink); }
+
+/* ===== 스킬 목록 ===== */
+.skill-list {
+  display: grid;
+  gap: 6px;
+  width: min(100%, 620px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+.skill-list li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 8px 8px 8px 14px;
+  background: #1d2440;
+  border-radius: 3px;
+}
+.skill-list small { display: block; color: var(--muted); }
+.skill-list .level { color: #ffc96b; font-weight: 700; margin-left: 6px; white-space: nowrap; }
+.skill-list button { min-width: 112px; padding-inline: 10px; font-size: 1rem; }
+.screen-sub button:disabled { background: #2a3150; }
+.skill-footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.skill-footer button:first-child { background: #4a4d5c; }
+.skill-footer button:first-child:not(:disabled):hover,
+.skill-footer button:first-child:focus { background: var(--red); }
+#screen-skills { padding-top: 24px; gap: 12px; }
+#screen-skills p { margin-bottom: 0; }
+#screen-skills p strong { color: #ffc96b; }
+
+/* ===== 게임 화면 ===== */
+#screen-game { justify-content: center; padding: 10px 12px; background: rgb(18 23 42 / 0.9); }
+.game { display: grid; gap: 10px; width: min(100%, 760px, 88vh); }
+.hud { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 0.95rem; }
+.hud h2 { font-size: 1.2rem; }
+.hud strong, .forecast strong { color: #ffc96b; font-variant-numeric: tabular-nums; }
+.hud-buttons { display: flex; gap: 6px; margin-left: auto; }
+.hud-buttons button { min-height: 44px; padding: 6px 9px; font-size: 0.9rem; background: #2a3150; }
+.hud-buttons button:not(:disabled):hover, .hud-buttons button:focus { background: var(--red); }
+
+#scene {
+  display: block;
+  width: 100%;
+  border-radius: 3px;
+  background: #2a3150;
+  touch-action: none;
+}
+
+.panel { display: grid; gap: 8px; align-content: start; }
+.panel p { margin: 0; }
+.gauges { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.gauge { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; }
+.gauge i { height: 10px; background: #2a3150; border-radius: 2px; overflow: hidden; }
+.gauge b { display: block; height: 100%; width: 0; background: var(--color); }
+.gauge span { color: var(--color); font-weight: 700; }
+.promo { --color: #ffb454; }
+.logic { --color: #6bbcff; }
+.unity { --color: #ff8397; }
+.message { min-height: 1.5em; color: var(--muted); word-break: keep-all; }
+
+.commands { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.commands button { padding: 8px 6px; font-size: 1rem; background: #2a3150; }
+.commands button:not(:disabled):hover, .commands button:focus { background: var(--red); }
+.commands .wide { grid-column: span 2; }
+.commands small { display: block; font-size: 0.8rem; font-weight: 400; color: var(--muted); }
+.commands button:disabled { background: #1d2440; }
+.commands button:disabled small { color: inherit; }
+.commands button:not(:disabled):hover small, .commands button:focus small { color: var(--cloth); }
+
+.pad { display: flex; gap: 8px; }
+.pad button {
+  flex: 1;
+  min-height: 104px;
+  font-size: 2rem;
+  background: var(--red);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pad button:active { background: #8f1621; }
+
+@media (max-width: 560px) {
+  .commands { grid-template-columns: 1fr 1fr; }
+  .gauges { gap: 8px; }
+  .gauge { grid-template-columns: 1fr auto; gap: 2px 4px; }
+  .gauge i { grid-column: 1 / -1; grid-row: 2; }
+  .game { gap: 8px; }
+  .panel { gap: 6px; }
+  .commands button { padding: 4px 6px; }
+  .hud h2, .hud-buttons { width: 100%; }
+  .hud-buttons button { flex: 1; }
+}
 
 /* 가로로 눕힌 휴대폰처럼 높이가 낮은 화면 */
 @media (max-height: 560px) {
   #screen-title { padding-top: 16vh; }
   .banner { font-size: clamp(2rem, 13vh, 3.6rem); }
   .menu { grid-template-columns: 1fr 1fr; width: min(100%, 460px); }
+}
+
+/* 가로로 눕힌 휴대폰: 그림은 왼쪽, 조작은 오른쪽 */
+@media (max-height: 560px) and (min-width: 561px) {
+  .game { width: 100%; grid-template-columns: 1fr 1fr; align-items: start; }
+  .hud { grid-column: 1 / -1; }
+  .commands { grid-template-columns: 1fr 1fr; gap: 4px; }
+  .commands button { min-height: 44px; padding: 3px; font-size: 0.9rem; }
+  .gauge { grid-template-columns: 1fr auto; gap: 2px 4px; }
+  .gauge i { grid-column: 1 / -1; grid-row: 2; }
 }
