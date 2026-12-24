@@ -4,7 +4,9 @@ HTML, CSS, JavaScript만 쓰는 간단한 웹 게임입니다.
 
 - `index.html`: 화면 구조
 - `style.css`: 디자인
-- `game.js`: 게임 동작. 난이도 값은 맨 위 `SETTINGS`에 있음
+- `game.js`: 게임 동작. 난이도 값은 맨 위 `SETTINGS`와 `STAGES`에 있음
+- `skills.js`: 스킬 종류, 효과, 비용, 스킬 세팅 화면
+- `activities.js`: 대자보 붙이기 같은 활동의 종류, 시간, 비용, 진행
 
 ## 규칙
 

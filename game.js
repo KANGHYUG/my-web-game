@@ -1,3 +1,4 @@
+// 스킬은 skills.js, 활동은 activities.js에서 관리합니다.
 // ===== 여기 숫자를 바꾸면 난이도와 화면 분위기가 달라집니다 =====
 const SETTINGS = {
   // 시간
@@ -9,19 +10,14 @@ const SETTINGS = {
   // 경영
   startFunds: 50,         // 시작 자금 (만원)
   maxMembers: 5,          // 학생회장을 포함한 최대 인원
-  startSkillPoints: 2,    // 처음 받는 스킬 포인트
-  pointsPerStage: 2,      // 총회에 성공하면 단계 × 이 값만큼 포인트를 받음
-  clearBonusPoints: 5,    // 마지막 총회까지 성공하면 더 받는 포인트
   gainPerMinute: 0.125,   // 준비도가 쌓이는 속도
   moralePerMinute: 0.16,  // 활동 중 1분마다 깎이는 사기
   activitiesPerLevel: 12, // 임원이 성장하는 데 필요한 활동 수
 
   // 호응 (화면 두드리기)
   cheerClicks: 30,        // 인원이 모이는 데 필요한 두드림 횟수
-  cheerClicksPerSkill: 1, // 연설 1레벨마다 줄어드는 횟수
   cheerMaxPerSecond: 8,   // 1초에 인정하는 최대 두드림 (사람 평균 약 6~7번보다 조금 많게)
   cheerScore: 3,          // 다 채웠을 때 오르는 준비 점수 (인원 = 점수 × 총회의 scale)
-  cheerScorePerSkill: 1,  // 인맥 1레벨마다 더해지는 점수
 
   // 방해꾼 (시간은 모두 게임 속 분)
   encounterChance: 0.12,  // 계산할 때마다 방해꾼이 나타날 확률
@@ -52,34 +48,10 @@ const STATS = ["promo", "logic", "unity"];
 const STAT_NAMES = { promo: "홍보", logic: "논리", unity: "결속" };
 const STAT_COLORS = { promo: "#ffb454", logic: "#6bbcff", unity: "#ff8397" };
 
-// promo, logic, unity: 활동이 각 준비도를 올리는 정도. minutes: 게임 속 분
-const ACTIVITIES = {
-  poster: { name: "대자보 붙이기", minutes: 8, cost: 4, promo: 1.1, logic: 0.7, unity: 0.1 },
-  sns: { name: "SNS 생중계", minutes: 6, cost: 6, promo: 2.2, logic: 0.1, unity: 0.3 },
-  debate: { name: "자유 발언대", minutes: 8, cost: 6, promo: 0.2, logic: 2.0, unity: 0.2 },
-  visit: { name: "동아리방 방문", minutes: 8, cost: 3, promo: 0.3, logic: 0.2, unity: 1.5 },
-  fund: { name: "모금함 돌리기", minutes: 8, cost: 0, promo: 0, logic: 0, unity: 0.3, funds: true },
-  cheer: { name: "응원 공연", minutes: 5, cost: 0, promo: 0, logic: 0, unity: 0, rest: true },
-};
-// 활동을 고르지 않은 동안에도 학생회장의 연설만으로 조금씩 모입니다.
-const SPEECH_ONLY = { promo: 0.3, logic: 0.3, unity: 0.3 };
-
 const SPEECHES = [
   "학우 여러분!", "탄핵을 규탄한다!", "함께해 주십시오!", "우리 목소리를 냅시다!",
   "자리를 지켜 주십시오!", "총회를 성사시킵시다!", "0시까지 함께합시다!",
 ];
-
-const SKILL_MAX = 20;
-// value: 1레벨마다 오르는 값. 연설과 인맥의 값은 SETTINGS의 호응 항목에 있습니다.
-const SKILLS = {
-  design: { name: "디자인 감각", text: "학생회장의 홍보 능력 +0.5", value: 0.5 },
-  speech: { name: "연설", text: "호응에 필요한 두드림 -1번" },
-  network: { name: "인맥", text: "호응으로 모이는 인원 +33%" },
-  thrift: { name: "살림꾼", text: "새 게임의 시작 자금 +6만원", value: 6 },
-  mental: { name: "강철 멘탈", text: "최대 사기 +5", value: 5 },
-  agility: { name: "순발력", text: "대결을 시작할 때 게이지 +1.5", value: 1.5 },
-  grit: { name: "뚝심", text: "좌우 연타로 미는 힘 +5%", value: 0.05 },
-};
 
 // 특정 인물이나 집단을 떠올리게 하지 않도록 이름 뒤에 번호만 붙입니다.
 const ENEMIES = {
@@ -102,9 +74,7 @@ const RECRUIT_TITLES = [
 // ===== 저장 =====
 // 진행 중인 게임과 배운 스킬은 따로 저장합니다. 새로 시작해도 스킬은 남습니다.
 const SAVE_KEY = "studentAssembly.save";
-const SKILL_KEY = "studentAssembly.skills";
 const SAVE_VERSION = 3;
-const SKILL_VERSION = 2;
 
 function readStorage(key) {
   try {
@@ -128,27 +98,17 @@ let skills = loadSkills();
 
 function loadRun() {
   const save = readStorage(SAVE_KEY);
-  return save && save.version === SAVE_VERSION ? save : null;
-}
-
-function loadSkills() {
-  const saved = readStorage(SKILL_KEY) || {};
-  const levels = {};
-  for (const id of Object.keys(SKILLS)) {
-    levels[id] = Math.min(SKILL_MAX, Math.max(0, Math.floor(saved.levels?.[id]) || 0));
+  if (!save || save.version !== SAVE_VERSION) return null;
+  // 진행 중이던 활동이 activities.js에서 지워졌으면 활동을 다시 고르게 합니다.
+  if (save.activity && !ACTIVITIES[save.activity.id]) {
+    save.activity = null;
+    if (save.phase === "work") save.phase = "plan";
+    if (save.encounter) save.encounter.back = "plan";
   }
-  let points = Number.isInteger(saved.points) ? saved.points : SETTINGS.startSkillPoints;
-  if (saved.version !== SKILL_VERSION) {
-    // 예전에는 레벨마다 1, 2, 3...점이 들었습니다. 싸진 만큼 돌려줍니다.
-    for (const level of Object.values(levels)) {
-      points += (level * (level + 1)) / 2 - spentPoints(level);
-    }
-  }
-  return { version: SKILL_VERSION, points, levels };
+  return save;
 }
 
 function saveRun() { writeStorage(SAVE_KEY, run); }
-function saveSkills() { writeStorage(SKILL_KEY, skills); }
 
 // ===== 공용 창 =====
 const dialog = document.getElementById("dialog");
@@ -274,74 +234,6 @@ document.addEventListener("click", (event) => {
   if (button) actions[button.dataset.action]();
 });
 
-// ===== 스킬 =====
-function skillValue(id) { return skills.levels[id] * SKILLS[id].value; }
-
-// 1~5레벨은 1점, 6~10레벨은 2점, 11~15레벨은 3점, 16~20레벨은 4점입니다.
-function levelCost(level) { return Math.ceil(level / 5); }
-function skillCost(id) { return levelCost(skills.levels[id] + 1); }
-function spentPoints(level) {
-  let sum = 0;
-  for (let i = 1; i <= level; i++) sum += levelCost(i);
-  return sum;
-}
-
-function learnSkill(id) {
-  const cost = skillCost(id);
-  if (skills.levels[id] >= SKILL_MAX || skills.points < cost) return;
-  skills.points -= cost;
-  skills.levels[id] += 1;
-  saveSkills();
-  renderSkills();
-  const button = document.querySelector(`[data-skill="${id}"]`);
-  if (button.disabled) focusDefault();
-  else button.focus();
-}
-
-function resetSkills() {
-  for (const id of Object.keys(SKILLS)) {
-    skills.points += spentPoints(skills.levels[id]);
-    skills.levels[id] = 0;
-  }
-  if (run) run.morale = Math.min(run.morale, maxMorale());
-  if (run) saveRun();
-  saveSkills();
-  renderSkills();
-  focusDefault();
-}
-
-function renderSkills() {
-  document.getElementById("skill-points").textContent = skills.points;
-  document.getElementById("reset-skills").disabled =
-    Object.values(skills.levels).every((level) => level === 0);
-  document.getElementById("skill-list").replaceChildren(
-    ...Object.entries(SKILLS).map(([id, skill]) => {
-      const level = skills.levels[id];
-      const item = document.createElement("li");
-      const info = document.createElement("div");
-      const name = document.createElement("strong");
-      const levelText = document.createElement("span");
-      const text = document.createElement("small");
-      name.textContent = skill.name;
-      levelText.className = "level";
-      levelText.textContent = `Lv.${level}/${SKILL_MAX}`;
-      text.textContent = `레벨마다 ${skill.text}`;
-      info.append(name, levelText, text);
-
-      const full = level >= SKILL_MAX;
-      const button = makeButton(
-        full ? "최고 레벨" : `${level ? "강화" : "배우기"} (${skillCost(id)}점)`
-      );
-      button.dataset.skill = id;
-      button.setAttribute("aria-label", `${skill.name} ${button.textContent}`);
-      button.disabled = full || skills.points < skillCost(id);
-      button.addEventListener("click", () => learnSkill(id));
-      item.append(info, button);
-      return item;
-    })
-  );
-}
-
 // ===== 게임 진행 =====
 // phase: plan(활동 고르기) ↔ work(활동 중). 두 단계 모두 시계가 흐름 → encounter(대결) → reward(총회 성공 보상)
 const commandBox = document.getElementById("commands");
@@ -422,10 +314,10 @@ function assemblyScore() {
 let cheer = 0; // 군중이 들썩이는 정도. 두드리면 1이 되고 서서히 줄어듭니다.
 
 function cheerNeeded() {
-  return SETTINGS.cheerClicks - skills.levels.speech * SETTINGS.cheerClicksPerSkill;
+  return SETTINGS.cheerClicks - skillValue("speech");
 }
 function cheerGain() {
-  return SETTINGS.cheerScore + skills.levels.network * SETTINGS.cheerScorePerSkill;
+  return SETTINGS.cheerScore + skillValue("network");
 }
 
 // 최근 1초 동안 인정한 두드림이 상한에 닿았으면 더 세지 않습니다.
@@ -454,19 +346,6 @@ function cheerOn(x, y) {
   popups.push({ x: 160, y: 138, text: `+${gain * stageInfo().scale}명!`, color: "#ffc96b", size: 18, age: -0.4 });
   saveRun();
   renderGame();
-}
-
-function chooseActivity(id) {
-  const activity = ACTIVITIES[id];
-  if (run.phase !== "plan" || run.funds < activity.cost) return;
-  run.funds -= activity.cost;
-  run.activity = { id, left: activity.minutes };
-  run.phase = "work";
-  paused = false;
-  setMessage(`${josa(activity.name, "을", "를")} 진행하고 있습니다.`);
-  saveRun();
-  renderGame();
-  pauseButton.focus();
 }
 
 function passTick() {
@@ -510,25 +389,6 @@ function passTick() {
   renderGame();
   // 다른 버튼을 고르고 있었다면 그대로 둡니다.
   if (finished && [pauseButton, document.body].includes(document.activeElement)) focusDefault();
-}
-
-function finishActivity(activity) {
-  run.phase = "plan";
-  run.activity = null;
-  refreshCandidates();
-  let text = `${activity.name} 완료! 다음 활동을 고르세요.`;
-  if (!activity.rest) {
-    for (const member of run.members) {
-      member.xp += 1;
-      if (member.xp < SETTINGS.activitiesPerLevel) continue;
-      member.xp = 0;
-      member.level += 1;
-      const best = STATS.reduce((a, b) => (activity[b] > activity[a] ? b : a));
-      member[best] += 1;
-      text = `${activity.name} 완료! ${STAT_NAMES[best]} 능력이 오른 임원이 있습니다.`;
-    }
-  }
-  setMessage(text);
 }
 
 // ----- 임원 영입 -----
@@ -585,9 +445,9 @@ function holdAssembly() {
   if (score < info.target) {
     return endRun("총회 무산", `0시가 되었지만 ${info.name}에 정족수가 모이지 않았습니다.\n${result}`, 1);
   }
-  const points = run.stage * SETTINGS.pointsPerStage;
+  const points = run.stage * SKILL_SETTINGS.pointsPerStage;
   if (run.stage === STAGES.length) {
-    return endRun("전국 학생총회 성사!", `0시까지 정족수를 지켜 모든 총회를 성공시켰습니다!\n${result}`, points + SETTINGS.clearBonusPoints);
+    return endRun("전국 학생총회 성사!", `0시까지 정족수를 지켜 모든 총회를 성공시켰습니다!\n${result}`, points + SKILL_SETTINGS.clearBonusPoints);
   }
   skills.points += points;
   run.phase = "reward";
@@ -747,7 +607,7 @@ function mash(side) {
   if (battle?.state !== "fight" || paused || battle.side === side) return;
   battle.side = side;
   battle.push = 1;
-  battle.gauge += SETTINGS.mashPower * (1 + skillValue("grit"));
+  battle.gauge += SETTINGS.mashPower * (1 + skillValue("grit") / 100);
   showNextSide();
   if (battle.gauge >= 100) endBattle(true);
 }
@@ -870,17 +730,7 @@ function josa(word, withFinal, withoutFinal) {
 }
 function setText(id, value) { document.getElementById(id).textContent = value; }
 
-const activityButtons = {};
-for (const [id, activity] of Object.entries(ACTIVITIES)) {
-  const effects = STATS.filter((stat) => activity[stat] >= 0.7).map((stat) => STAT_NAMES[stat]);
-  if (activity.funds) effects.push("자금");
-  if (activity.rest) effects.push("사기 회복");
-  const cost = activity.cost ? `${activity.cost}만원` : "무료";
-  const button = makeButton(activity.name, `${effects.join("+")}, ${activity.minutes}분, ${cost}`);
-  button.addEventListener("click", () => chooseActivity(id));
-  activityButtons[id] = button;
-  commandBox.append(button);
-}
+createActivityButtons();
 const recruitButton = makeButton("임원 영입", "고르는 동안 시간 멈춤");
 recruitButton.className = "wide";
 recruitButton.addEventListener("click", openRecruit);
