@@ -184,7 +184,7 @@ function focusDefault() {
   let button = null;
   if (currentScreen === "title" && run) button = continueButton;
   if (currentScreen === "game") {
-    if (run?.phase === "encounter") return;
+    if (battle) return;
     button = commandBox.querySelector("button:not(:disabled)") || pauseButton;
   }
   (button || screens[currentScreen].querySelector("button:not(:disabled)")).focus();
@@ -293,7 +293,8 @@ function openGame() {
   setMessage("총회를 이어서 진행합니다.");
   showScreen("game");
   renderGame();
-  if (run.phase === "encounter") beginBattle();
+  if (run.collapsedBy) collapse(); // 결과 화면에서 나갔다가 돌아온 경우
+  else if (run.phase === "encounter") beginBattle();
   else if (run.phase === "reward") openReward();
   else focusDefault();
 }
@@ -600,19 +601,26 @@ function updateBattle(dt) {
   } else if (battle.state === "fight") {
     battle.gauge -= enemyPower(battle.enemy) * dt;
     if (battle.gauge <= 0 || battle.timer <= 0) endBattle(false);
-  } else if (battle.timer <= 0) {
-    finishEncounter(battle.won);
+  } else if (battle.timer <= 0 && !battle.canReturn) {
+    battle.canReturn = true;
+    renderGame();
+    mashButton.focus();
   }
 }
 
 function endBattle(won) {
   battle.state = "done";
   battle.won = won;
-  battle.timer = 1.4;
+  battle.timer = 0.7;
+  battle.canReturn = false; // 연타가 멈추면 true가 되어 "연설로 돌아가기"를 누를 수 있습니다.
   battle.gauge = won ? 100 : 0;
+  finishEncounter(won);
 }
 
 function mash() {
+  if (battle?.state === "done" && !battle.canReturn) {
+    battle.timer = Math.max(battle.timer, 0.5); // 아직 연타 중이면 조금 더 기다립니다.
+  }
   if (battle?.state !== "fight" || paused) return;
   battle.lean *= -1;
   battle.push = 1;
@@ -620,9 +628,9 @@ function mash() {
   if (battle.gauge >= 100) endBattle(true);
 }
 
+// 승패가 정해지면 바로 결과를 저장합니다. 화면은 returnToSpeech()에서 돌아갑니다.
 function finishEncounter(won) {
   const { name, attack, back } = run.encounter;
-  battle = null;
   run.encounter = null;
   run.phase = back;
   if (won) {
@@ -640,12 +648,21 @@ function finishEncounter(won) {
       setMessage(`${name}에게 단상을 뺏겨 어수선해졌습니다. 모인 인원이 줄었습니다.`);
     }
   }
-  if (run.morale <= 0) {
-    return endRun("학생회 해산", `${name}의 방해로 사기가 바닥나 더는 버틸 수 없습니다.`, 1);
-  }
+  if (run.morale <= 0) run.collapsedBy = name;
   saveRun();
   renderGame();
+}
+
+function returnToSpeech() {
+  if (!battle?.canReturn || paused) return;
+  battle = null;
+  if (run.collapsedBy) return collapse();
+  renderGame();
   focusDefault();
+}
+
+function collapse() {
+  endRun("학생회 해산", `${run.collapsedBy}의 방해로 사기가 바닥나 더는 버틸 수 없습니다.`, 1);
 }
 
 // ===== 입력 =====
@@ -663,7 +680,10 @@ document.addEventListener("keydown", (event) => {
   const inBattle = battle && currentScreen === "game" && !dialog.open;
   if (inBattle && !paused) {
     // 꾹 누르기는 연타로 치지 않습니다.
-    if (event.key === " " && !event.repeat) mash();
+    if (event.key === " " && !event.repeat) {
+      if (battle.canReturn) returnToSpeech();
+      else mash();
+    }
     if (event.key.startsWith("Arrow") || event.key === " ") event.preventDefault();
     return;
   }
@@ -688,6 +708,7 @@ document.addEventListener("keydown", (event) => {
 
 const scene = document.getElementById("scene");
 const mashButton = document.getElementById("mash");
+mashButton.addEventListener("click", returnToSpeech);
 mashButton.addEventListener("contextmenu", (event) => event.preventDefault());
 
 // 버튼이 아닌 곳이면 게임 화면 어디를 두드려도 됩니다. 대결 중에는 연타, 평소에는 호응입니다.
@@ -753,6 +774,9 @@ function renderGame() {
 
   commandBox.hidden = Boolean(battle);
   pad.hidden = !battle;
+  const done = battle?.state === "done";
+  mashButton.textContent = done ? "연설로 돌아가기" : "연타!";
+  mashButton.setAttribute("aria-disabled", String(done && !battle.canReturn));
 }
 
 function updateGame(dt) {

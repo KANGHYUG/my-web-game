@@ -219,6 +219,9 @@ dialog p { margin: 10px 0 20px; word-break: keep-all; white-space: pre-line; }
   -webkit-user-select: none;
 }
 
+/* 연타가 멈추기 전에는 아직 누를 수 없음을 어둡게 표시 */
+.pad button[aria-disabled="true"] { background: #4a4d5c; cursor: default; }
+
 @media (max-width: 560px) {
   .commands { grid-template-columns: 1fr 1fr; }
   .gauges { gap: 8px; }
