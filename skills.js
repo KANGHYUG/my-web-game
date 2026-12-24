@@ -19,7 +19,7 @@ const SKILLS = {
   thrift: { name: "살림꾼", value: 6, text: "새 게임의 시작 자금 +{value}만원" },
   mental: { name: "강철 멘탈", value: 5, text: "최대 사기 +{value}" },
   agility: { name: "순발력", value: 1.5, text: "대결을 시작할 때 게이지 +{value}" },
-  grit: { name: "근력", value: 5, text: "대결에서 클릭할 때 미는 힘 +{value}%" },
+  grit: { name: "근력", value: 5, text: "대결에서 타이밍을 맞힐 때 미는 힘 +{value}%" },
   endure: { name: "버티기", value: 2, text: "방해꾼이 미는 힘 -{value}%" },
 };
 

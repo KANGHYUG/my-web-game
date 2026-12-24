@@ -1,4 +1,5 @@
-// 스킬은 skills.js, 활동은 activities.js, 활동 그림은 activityAnimations.js에서 관리합니다.
+// 스킬은 skills.js, 활동은 activities.js, 활동 그림은 activityAnimations.js, 방해단체는 raids.js,
+// 타이밍 막대는 timing.js에서 관리합니다.
 // ===== 여기 숫자를 바꾸면 난이도와 화면 분위기가 달라집니다 =====
 const SETTINGS = {
   // 시간
@@ -25,11 +26,32 @@ const SETTINGS = {
   encounterMaxGap: 20,    // 이 시간이 지나면 반드시 나타남
   loseMorale: 12,         // 졌을 때 깎이는 사기
   muteMinutes: 6,         // 마이크를 뺏긴 뒤 새 마이크가 올 때까지 걸리는 시간
-  battleSeconds: 10,      // 대결 제한 시간 (실제 초)
-  battleBase: 9,          // 방해꾼이 1초마다 미는 기본 힘
-  battlePerStage: 4.5,    // 총회 단계마다 방해꾼이 더 세지는 정도
-  battlePerHour: 2,       // 게임 속 1시간이 지날 때마다 방해꾼이 더 세지는 정도
-  mashPower: 5,           // 대결 중 한 번 클릭할 때 미는 힘
+  battleSeconds: 15,      // 대결 제한 시간 (실제 초)
+  battleBase: 3,          // 방해꾼이 1초마다 미는 기본 힘
+  battlePerStage: 3,      // 총회 단계마다 방해꾼이 더 세지는 정도
+  battlePerHour: 1,       // 게임 속 1시간이 지날 때마다 방해꾼이 더 세지는 정도
+  battleHitPower: 14,     // 타이밍을 맞혔을 때 미는 힘
+  battleMissPower: 5,     // 빗나갔을 때 밀리는 힘
+
+  // 타이밍 막대 (방해꾼, 방해단체 공통)
+  timingSeconds: 1.2,      // 막대가 끝에서 끝까지 가는 시간 (실제 초)
+  timingPerStage: 0.06,    // 총회 단계마다 빨라지는 정도 (초)
+  timingZoneStart: 0.24,   // 20시의 초록 칸 폭 (막대 전체가 1)
+  timingZoneEnd: 0.16,     // 0시의 초록 칸 폭. 시간이 흐르면서 이 크기까지 작아짐
+  timingPerfectStart: 0.07, // 20시의 가운데 노란 칸 폭
+  timingPerfectEnd: 0.05,  // 0시의 가운데 노란 칸 폭
+  timingPerfectBonus: 1.5, // 노란 칸에 맞혔을 때 효과 배율
+  timingLock: 0.5,         // 빗나간 뒤 다시 누를 수 없는 시간 (초)
+
+  // 방해단체 (시간은 모두 게임 속 분)
+  raidChance: 0.02,         // 계산할 때마다 방해단체가 나타날 확률
+  raidMinGap: 35,           // 총회 시작이나 방해단체가 떠난 뒤 쉬는 최소 시간
+  raidMaxGap: 70,           // 이 시간이 지나면 나타남
+  raidAfterEncounter: 3,    // 방해꾼 대결 직후에는 이 시간 동안 나타나지 않음
+  raidMinutes: 15,          // 머무는 시간. 그냥 두어도 이 시간이 지나면 떠남
+  raidMinutesPerHit: 3,     // 타이밍을 맞힐 때마다 줄어드는 머무는 시간
+  raidMinutesPerMiss: 1,    // 빗나갈 때마다 늘어나는 머무는 시간
+  raidGainRate: 0.3,        // 머무는 동안 준비도가 쌓이는 속도 (평소의 0.3배)
 
   // 시작 화면 배경
   crowdSpacing: 34,       // 군중 사이 간격 (작을수록 빽빽함)
@@ -57,9 +79,9 @@ const SPEECHES = [
 // 특정 인물이나 집단을 떠올리게 하지 않도록 이름 뒤에 번호만 붙입니다.
 const ENEMIES = {
   heckler: { name: "방해꾼", fromStage: 1, strength: 0, color: "#7d6bb0", count: 1 },
-  press: { name: "반대언론", fromStage: 1, strength: 1, color: "#4f7f8c", count: 1 },
-  group: { name: "방해집단", fromStage: 2, strength: 2, color: "#6f7a4a", count: 3 },
-  lawmaker: { name: "국회의원", fromStage: 2, strength: 2, color: "#59627f", count: 1 },
+  press: { name: "반대언론", fromStage: 1, strength: 0.3, color: "#4f7f8c", count: 1 },
+  group: { name: "방해집단", fromStage: 2, strength: 0.7, color: "#6f7a4a", count: 3 },
+  lawmaker: { name: "국회의원", fromStage: 2, strength: 0.7, color: "#59627f", count: 1 },
 };
 const ATTACKS = {
   mic: { warning: "마이크를 뺏으려 합니다!", won: "마이크를 지켰다!", lost: "마이크를 뺏겼다..." },
@@ -274,6 +296,8 @@ function startNewGame() {
     activity: null,
     encounter: null,
     sinceEncounter: 0,
+    raid: null, // 와 있는 방해단체 { name, left }
+    sinceRaid: 0,
     guard: 0,
     met: {},
   };
@@ -289,6 +313,7 @@ function openGame() {
   tickTimer = 0;
   popups = [];
   popupSums = {};
+  resetRaidView();
   battle = null;
   setMessage("총회를 이어서 진행합니다.");
   showScreen("game");
@@ -335,9 +360,10 @@ function withinCheerLimit() {
 // (x, y)는 두드린 위치에 띄울 글자의 그림 좌표입니다.
 function cheerOn(x, y) {
   if (!run || !["plan", "work"].includes(run.phase) || paused || dialog.open) return;
+  if (run.raid) return strikeRaid(); // 방해단체가 있으면 두드려도 사람이 모이지 않습니다.
   if (!withinCheerLimit()) return;
-  run.clicks = (run.clicks || 0) + 1;
   cheer = 1;
+  run.clicks = (run.clicks || 0) + 1;
   popups.push({ x, y, text: pick(["와!", "옳소!", "짝짝!"]), color: "#f3eee1", age: 0.5 });
   if (run.clicks < cheerNeeded()) return;
 
@@ -356,6 +382,7 @@ function passTick() {
   const energy = 0.6 + 0.4 * (run.morale / maxMorale());
   run.minute += minutes;
   run.sinceEncounter += minutes;
+  run.sinceRaid = (run.sinceRaid || 0) + minutes;
 
   run.members.forEach((member, index) => {
     const isPresident = index === 0;
@@ -364,7 +391,8 @@ function passTick() {
     for (const stat of STATS) {
       if (!effect[stat]) continue;
       const amount = memberStat(member, stat) * effect[stat] * energy
-        * SETTINGS.gainPerMinute * minutes * (0.8 + Math.random() * 0.4);
+        * SETTINGS.gainPerMinute * minutes * (0.8 + Math.random() * 0.4)
+        * raidGainRate();
       run.stats[stat] += amount;
       collectPopup(index, stat, amount, "", STAT_COLORS[stat]);
     }
@@ -386,7 +414,9 @@ function passTick() {
   const finished = activity && run.activity.left <= 0;
   if (finished) finishActivity(activity);
   if (run.minute >= totalMinutes()) return holdAssembly();
-  if (shouldEncounter()) return startEncounter();
+  if (run.raid) passRaid(minutes);
+  else if (shouldRaid()) startRaid();
+  else if (shouldEncounter()) return startEncounter();
   saveRun();
   renderGame();
   // 다른 버튼을 고르고 있었다면 그대로 둡니다.
@@ -441,6 +471,7 @@ function openRecruit() {
 
 // ----- 총회와 보상 -----
 function holdAssembly() {
+  run.raid = null;
   const info = stageInfo();
   const score = assemblyScore();
   const result = `참여 ${toPeople(score)}명 / 정족수 ${toPeople(info.target)}명`;
@@ -513,6 +544,7 @@ function startNextStage(rewardId) {
   run.phase = "plan";
   run.reward = null;
   run.sinceEncounter = 0;
+  run.sinceRaid = 0;
   REWARDS[rewardId].apply();
   refreshCandidates();
   setMessage(`${stageInfo().name} 시작! 다시 저녁 8시입니다. 자금 20만원을 지원받았습니다.`);
@@ -573,10 +605,11 @@ function beginBattle() {
     timer: 2.2,
     won: false,
     gauge: 50 + skillValue("agility"), // 100이 되면 승리, 0이 되면 패배
-    lean: 1, // 클릭할 때마다 몸을 좌우로 번갈아 흔드는 방향
+    lean: 1, // 맞힐 때마다 몸을 좌우로 번갈아 흔드는 방향
     push: 0,
+    timing: createTiming(),
   };
-  setMessage(`${josa(name, "이", "가")} ${ATTACKS[attack].warning} 화면을 연타하세요!`);
+  setMessage(`${josa(name, "이", "가")} ${ATTACKS[attack].warning} 흰 막대가 초록 칸에 올 때 누르세요!`);
   document.activeElement?.blur();
   window.scrollTo(0, 0);
   renderGame();
@@ -599,12 +632,13 @@ function updateBattle(dt) {
     battle.state = "fight";
     battle.timer = SETTINGS.battleSeconds;
   } else if (battle.state === "fight") {
+    updateTiming(battle.timing, dt);
     battle.gauge -= enemyPower(battle.enemy) * dt;
     if (battle.gauge <= 0 || battle.timer <= 0) endBattle(false);
   } else if (battle.timer <= 0 && !battle.canReturn) {
     battle.canReturn = true;
     renderGame();
-    mashButton.focus();
+    strikeButton.focus();
   }
 }
 
@@ -612,19 +646,26 @@ function endBattle(won) {
   battle.state = "done";
   battle.won = won;
   battle.timer = 0.7;
-  battle.canReturn = false; // 연타가 멈추면 true가 되어 "연설로 돌아가기"를 누를 수 있습니다.
+  battle.canReturn = false; // 누르기를 멈추면 true가 되어 "연설로 돌아가기"를 누를 수 있습니다.
   battle.gauge = won ? 100 : 0;
   finishEncounter(won);
 }
 
-function mash() {
+function strike() {
   if (battle?.state === "done" && !battle.canReturn) {
-    battle.timer = Math.max(battle.timer, 0.5); // 아직 연타 중이면 조금 더 기다립니다.
+    battle.timer = Math.max(battle.timer, 0.5); // 아직 누르고 있으면 조금 더 기다립니다.
   }
   if (battle?.state !== "fight" || paused) return;
+  const result = pressTiming(battle.timing);
+  if (!result) return;
+  if (result === "miss") {
+    battle.gauge -= SETTINGS.battleMissPower;
+    if (battle.gauge <= 0) endBattle(false);
+    return;
+  }
   battle.lean *= -1;
   battle.push = 1;
-  battle.gauge += SETTINGS.mashPower * (1 + skillValue("grit") / 100);
+  battle.gauge += SETTINGS.battleHitPower * timingPower(result) * (1 + skillValue("grit") / 100);
   if (battle.gauge >= 100) endBattle(true);
 }
 
@@ -679,10 +720,10 @@ document.addEventListener("keydown", (event) => {
 
   const inBattle = battle && currentScreen === "game" && !dialog.open;
   if (inBattle && !paused) {
-    // 꾹 누르기는 연타로 치지 않습니다.
+    // 꾹 누르기는 한 번으로 칩니다.
     if (event.key === " " && !event.repeat) {
       if (battle.canReturn) returnToSpeech();
-      else mash();
+      else strike();
     }
     if (event.key.startsWith("Arrow") || event.key === " ") event.preventDefault();
     return;
@@ -707,16 +748,16 @@ document.addEventListener("keydown", (event) => {
 });
 
 const scene = document.getElementById("scene");
-const mashButton = document.getElementById("mash");
-mashButton.addEventListener("click", returnToSpeech);
-mashButton.addEventListener("contextmenu", (event) => event.preventDefault());
+const strikeButton = document.getElementById("strike");
+strikeButton.addEventListener("click", returnToSpeech);
+strikeButton.addEventListener("contextmenu", (event) => event.preventDefault());
 
-// 버튼이 아닌 곳이면 게임 화면 어디를 두드려도 됩니다. 대결 중에는 연타, 평소에는 호응입니다.
+// 버튼이 아닌 곳이면 게임 화면 어디를 두드려도 됩니다. 대결이나 방해단체가 있을 때는 타이밍 맞추기, 평소에는 호응입니다.
 screens.game.addEventListener("pointerdown", (event) => {
   if (event.button !== 0) return;
   const button = event.target.closest("button");
-  if (button && button !== mashButton) return;
-  if (battle) return mash();
+  if (button && button !== strikeButton) return;
+  if (battle) return strike();
   const box = scene.getBoundingClientRect();
   const x = ((event.clientX - box.left) / box.width) * SCENE_WIDTH;
   const y = ((event.clientY - box.top) / box.height) * SCENE_HEIGHT;
@@ -775,8 +816,8 @@ function renderGame() {
   commandBox.hidden = Boolean(battle);
   pad.hidden = !battle;
   const done = battle?.state === "done";
-  mashButton.textContent = done ? "연설로 돌아가기" : "연타!";
-  mashButton.setAttribute("aria-disabled", String(done && !battle.canReturn));
+  strikeButton.textContent = done ? "연설로 돌아가기" : "지금!";
+  strikeButton.setAttribute("aria-disabled", String(done && !battle.canReturn));
 }
 
 function updateGame(dt) {
@@ -784,6 +825,7 @@ function updateGame(dt) {
   cheer = Math.max(0, cheer - dt * 3);
   popups = popups.filter((popup) => (popup.age += dt * speed) < 1.1);
   if (battle) return updateBattle(dt); // 대결은 배속의 영향을 받지 않습니다.
+  updateRaidView(dt);
   tickTimer += dt * speed;
   if (tickTimer >= tickSeconds()) {
     tickTimer = 0;
@@ -1003,6 +1045,7 @@ function drawRally(time) {
   });
   animation?.scene?.(time, progress);
   drawCrowd(time);
+  drawRaid(time);
 
   if (run.activity) {
     const activity = ACTIVITIES[run.activity.id];
@@ -1010,18 +1053,22 @@ function drawRally(time) {
     rect("#0d1122", 8, 22, 80, 7);
     rect("#c4202e", 9, 23, 78 * activityProgress(), 5);
   }
-  // 호응 게이지
-  const needed = cheerNeeded();
-  const clicks = Math.min(run.clicks || 0, needed);
-  label(`호응 ${clicks}/${needed}`, 272, 17, 10, "#ffc96b", "#1c1a20");
-  rect("#0d1122", 232, 22, 80, 7);
-  rect("#ffb454", 233, 23, 78 * (clicks / needed), 5);
+  if (run.raid) drawRaidGauge();
+  else drawCheerGauge();
 
   for (const popup of popups) {
     pen.globalAlpha = Math.max(0, Math.min(1, (1.1 - popup.age) * 3));
     label(popup.text, popup.x, popup.y - popup.age * 14, popup.size || 10, popup.color, "#1c1a20");
     pen.globalAlpha = 1;
   }
+}
+
+function drawCheerGauge() {
+  const needed = cheerNeeded();
+  const clicks = Math.min(run.clicks || 0, needed);
+  label(`호응 ${clicks}/${needed}`, 272, 17, 10, "#ffc96b", "#1c1a20");
+  rect("#0d1122", 232, 22, 80, 7);
+  rect("#ffb454", 233, 23, 78 * (clicks / needed), 5);
 }
 
 function drawBattle(time) {
@@ -1072,12 +1119,13 @@ function drawBattle(time) {
   rect("#0d1122", 58, 20, 204, 14);
   rect("#6f3bb0", 60, 22, 200, 10);
   rect("#c4202e", 60, 22, Math.max(0, Math.min(200, gauge * 2)), 10);
+  if (state !== "done") drawTiming(battle.timing, 50, 160, 220, 12, 160, 153);
   if (state === "fight") {
     label(`${attack === "mic" ? "마이크를" : "단상을"} 지켜라! ${Math.ceil(battle.timer)}초`, 160, 14, 10, "#f3eee1", "#1c1a20");
   } else if (state === "ready") {
     label(`${battle.name} 등장!`, 160, 58, 22, "#f3eee1", "#c4202e");
     label(ATTACKS[attack].warning, 160, 74, 11, "#ffc96b", "#1c1a20");
-    label("화면을 연타하세요!", 160, 14, 11, "#f3eee1", "#1c1a20");
+    label("초록 칸에 올 때 누르세요!", 160, 14, 11, "#f3eee1", "#1c1a20");
   } else {
     label(battle.won ? ATTACKS[attack].won : ATTACKS[attack].lost, 160, 62, 22,
       battle.won ? "#ffc96b" : "#b9bfd2", "#1c1a20");
