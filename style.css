@@ -1,48 +1,138 @@
+:root {
+  --night: #12172a;
+  --cloth: #f3eee1;
+  --ink: #1c1a20;
+  --red: #c4202e;
+  --muted: #b9bfd2;
+}
+
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 body {
   margin: 0;
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  background: #10202b;
-  color: #f2f5f3;
+  background: var(--night);
+  color: var(--cloth);
   font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  overflow-x: hidden;
 }
 
-main {
-  width: min(100%, 512px);
-  padding: 16px;
+h1, h2 {
+  margin: 0;
+  font-family: "Black Han Sans", "Pretendard", "Malgun Gothic", sans-serif;
+  font-weight: 400;
+}
+
+#backdrop {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.screen {
+  overflow-x: clip; /* 현수막 밧줄이 화면 폭을 늘리지 않게 자름 */
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 16px 24px;
+}
+
+/* ===== 시작 화면 ===== */
+#screen-title { padding-top: 27vh; }
+
+/* 양쪽 밧줄에 걸린 현수막 */
+.banner {
+  position: relative;
+  padding: 0.26em 0.6em 0.08em;
+  background: var(--cloth);
+  color: var(--ink);
+  border-block: 0.09em solid var(--red);
+  font-size: clamp(2.6rem, 9vw, 5.4rem);
   text-align: center;
+  transform: rotate(-1.2deg);
+  box-shadow: 0 14px 34px rgb(0 0 0 / 0.45);
 }
 
-h1 { margin: 0 0 8px; font-size: 1.6rem; }
-.status { margin: 0 0 12px; font-size: 1.1rem; }
-.status strong { color: #ffd166; }
-.help { color: #b4c4cc; font-size: 0.95rem; }
+.banner::before,
+.banner::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 100vw;
+  height: 3px;
+  background: #8d8674;
+}
+.banner::before { right: 100%; transform-origin: right; transform: rotate(5deg); }
+.banner::after { left: 100%; transform-origin: left; transform: rotate(-5deg); }
 
-canvas {
-  display: block;
-  width: auto;
-  max-width: 100%;
-  max-height: 65vh;
-  margin: 0 auto 12px;
-  background: #1b3444;
-  border-radius: 8px;
-  touch-action: none;
+h1 { font-size: 1em; line-height: 1.15; }
+h1 span { display: inline-block; color: var(--red); }
+
+.menu {
+  display: grid;
+  gap: 6px;
+  width: min(100%, 300px);
+  margin-top: clamp(24px, 5vh, 48px);
 }
 
 button {
-  padding: 12px 28px;
+  min-height: 48px;
+  padding: 10px 24px;
   border: 0;
-  border-radius: 8px;
-  background: #ffd166;
-  color: #10202b;
+  border-radius: 3px;
+  background: rgb(18 23 42 / 0.78);
+  color: var(--cloth);
   font: inherit;
+  font-size: 1.15rem;
   font-weight: 700;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
-button:hover { background: #ffe09a; }
-button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-button:disabled { opacity: 0.4; cursor: default; }
+button:hover,
+button:focus { background: var(--red); }
+button:focus { outline: none; }
+button:focus-visible { outline: 2px solid var(--cloth); outline-offset: 2px; }
+button:disabled { color: #8087a0; background: rgb(18 23 42 / 0.6); cursor: default; }
+
+/* ===== 게임, 스킬, 종료 화면 ===== */
+.screen-sub {
+  justify-content: center;
+  gap: 16px;
+  background: rgb(18 23 42 / 0.82);
+  text-align: center;
+}
+h2 { font-size: 2rem; }
+.screen-sub p { margin: 0 0 12px; color: var(--muted); word-break: keep-all; }
+.screen-sub button { background: var(--red); }
+
+/* ===== 확인 창 ===== */
+dialog {
+  width: min(calc(100% - 32px), 400px);
+  padding: 24px;
+  border: 0;
+  border-top: 6px solid var(--red);
+  border-radius: 3px;
+  background: var(--cloth);
+  color: var(--ink);
+  text-align: center;
+}
+dialog::backdrop { background: rgb(8 10 20 / 0.7); }
+dialog h2 { font-size: 1.6rem; }
+dialog p { margin: 10px 0 20px; word-break: keep-all; }
+.dialog-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.dialog-buttons button { flex: 1 1 auto; padding-inline: 14px; font-size: 1rem; background: #4a4d5c; }
+.dialog-buttons button:hover,
+.dialog-buttons button:focus { background: var(--red); }
+.dialog-buttons button:focus-visible { outline-color: var(--ink); }
+
+/* 가로로 눕힌 휴대폰처럼 높이가 낮은 화면 */
+@media (max-height: 560px) {
+  #screen-title { padding-top: 16vh; }
+  .banner { font-size: clamp(2rem, 13vh, 3.6rem); }
+  .menu { grid-template-columns: 1fr 1fr; width: min(100%, 460px); }
+}

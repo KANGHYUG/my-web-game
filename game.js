@@ -1,183 +1,224 @@
-// ===== 여기 숫자를 바꾸면 난이도가 달라집니다 =====
+// ===== 여기 숫자를 바꾸면 난이도와 화면 분위기가 달라집니다 =====
 const SETTINGS = {
-  lives: 3,            // 시작 목숨
-  basketWidth: 90,     // 바구니 너비
-  basketSpeed: 420,    // 키보드 이동 속도 (픽셀/초)
-  starSpeed: 160,      // 별이 떨어지는 처음 속도
-  speedUp: 6,          // 1점마다 빨라지는 정도
-  spawnInterval: 0.9,  // 별이 나오는 간격 (초)
+  startStage: 1,      // 새 게임을 시작하는 스테이지
+  crowdSpacing: 34,   // 배경 군중 사이 간격 (작을수록 빽빽함)
+  candleRatio: 0.55,  // 촛불을 든 사람의 비율 (0~1)
 };
 
-const canvas = document.getElementById("game");
+// ===== 저장 =====
+const SAVE_KEY = "studentAssembly.save";
+const SAVE_VERSION = 1;
+let currentSave = readSave();
+
+function readSave() {
+  try {
+    const save = JSON.parse(localStorage.getItem(SAVE_KEY));
+    return save && save.version === SAVE_VERSION ? save : null;
+  } catch {
+    return null; // 저장이 막혔거나 내용이 깨졌으면 저장이 없는 것으로 봅니다.
+  }
+}
+
+function writeSave(save) {
+  currentSave = save;
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+  } catch {
+    // 저장이 막힌 브라우저에서는 탭을 닫을 때까지만 유지됩니다.
+  }
+}
+
+// ===== 화면 전환 =====
+const screens = {
+  title: document.getElementById("screen-title"),
+  game: document.getElementById("screen-game"),
+  skills: document.getElementById("screen-skills"),
+  quit: document.getElementById("screen-quit"),
+};
+const confirmDialog = document.getElementById("confirm-new");
+const continueButton = document.querySelector('[data-action="continue"]');
+let currentScreen = "title";
+
+function showScreen(name) {
+  currentScreen = name;
+  for (const [key, element] of Object.entries(screens)) {
+    element.hidden = key !== name;
+  }
+  if (name === "title") continueButton.disabled = !currentSave;
+
+  // 키보드로 바로 조작할 수 있게 버튼 하나를 골라 둡니다.
+  const first = name === "title" && currentSave
+    ? continueButton
+    : screens[name].querySelector("button:not(:disabled)");
+  first.focus();
+}
+
+function startNewGame() {
+  // 기존 저장을 새 게임으로 덮어씁니다.
+  writeSave({ version: SAVE_VERSION, stage: SETTINGS.startStage });
+  openGame();
+}
+
+function openGame() {
+  document.getElementById("stage").textContent = currentSave.stage;
+  showScreen("game");
+}
+
+const actions = {
+  new() {
+    if (currentSave) confirmDialog.showModal();
+    else startNewGame();
+  },
+  "confirm-new"() {
+    confirmDialog.close();
+    startNewGame();
+  },
+  "cancel-new"() { confirmDialog.close(); },
+  continue() { if (currentSave) openGame(); },
+  skills() { showScreen("skills"); },
+  quit() {
+    // 직접 연 탭은 브라우저가 닫기를 막으므로 종료 화면도 함께 보여 줍니다.
+    showScreen("quit");
+    window.close();
+  },
+  title() { showScreen("title"); },
+};
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-action]");
+  if (button) actions[button.dataset.action]();
+});
+
+// ===== 키보드: 방향키로 고르고 Enter로 실행, Esc로 뒤로 =====
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !confirmDialog.open && currentScreen !== "title") {
+    showScreen("title");
+    return;
+  }
+
+  const step = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[event.key];
+  if (!step) return;
+  event.preventDefault();
+  const area = confirmDialog.open ? confirmDialog : screens[currentScreen];
+  const buttons = [...area.querySelectorAll("button:not(:disabled)")];
+  const index = buttons.indexOf(document.activeElement);
+  const next = index < 0 ? 0 : (index + step + buttons.length) % buttons.length;
+  buttons[next].focus();
+});
+
+// ===== 배경: 밤의 캠퍼스와 촛불을 든 학생들 =====
+const canvas = document.getElementById("backdrop");
 const ctx = canvas.getContext("2d");
-const scoreEl = document.getElementById("score");
-const livesEl = document.getElementById("lives");
-const bestEl = document.getElementById("best");
-const startButton = document.getElementById("start");
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+let width = 0;
+let height = 0;
+let people = [];
 
-const BASKET_HEIGHT = 18;
-const BASKET_Y = canvas.height - 40;
-const STAR_RADIUS = 13;
-
-const keys = { ArrowLeft: false, ArrowRight: false };
-let basketX = canvas.width / 2; // 바구니의 가운데 위치
-let stars = [];
-let score = 0;
-let lives = SETTINGS.lives;
-let best = loadBest();
-let running = false;
-let spawnTimer = 0;
-let lastTime = 0;
-
-function loadBest() {
-  try {
-    return Number(localStorage.getItem("bestScore")) || 0;
-  } catch {
-    return 0;
-  }
+// 창 크기가 바뀌어도 같은 그림이 나오도록 번호로 만드는 난수입니다.
+function noise(n) {
+  const value = Math.sin(n * 127.1 + 11.7) * 43758.5453;
+  return value - Math.floor(value);
 }
 
-function saveBest() {
-  try {
-    localStorage.setItem("bestScore", String(best));
-  } catch {
-    // 저장이 막힌 브라우저에서도 게임은 계속됩니다.
-  }
-}
+function resizeBackdrop() {
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  width = window.innerWidth;
+  height = window.innerHeight;
+  canvas.width = width * ratio;
+  canvas.height = height * ratio;
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 
-function moveBasket(x) {
-  const half = SETTINGS.basketWidth / 2;
-  basketX = Math.max(half, Math.min(canvas.width - half, x));
-}
-
-function startGame() {
-  stars = [];
-  score = 0;
-  lives = SETTINGS.lives;
-  spawnTimer = 0;
-  moveBasket(canvas.width / 2);
-  running = true;
-  startButton.disabled = true;
-  showStatus();
-  lastTime = performance.now();
-  requestAnimationFrame(loop);
-}
-
-function endGame() {
-  running = false;
-  if (score > best) {
-    best = score;
-    saveBest();
-  }
-  startButton.disabled = false;
-  startButton.textContent = "다시 하기";
-  showStatus();
-}
-
-function showStatus() {
-  scoreEl.textContent = score;
-  livesEl.textContent = lives;
-  bestEl.textContent = best;
-}
-
-function update(dt) {
-  if (keys.ArrowLeft) moveBasket(basketX - SETTINGS.basketSpeed * dt);
-  if (keys.ArrowRight) moveBasket(basketX + SETTINGS.basketSpeed * dt);
-
-  spawnTimer -= dt;
-  if (spawnTimer <= 0) {
-    const range = canvas.width - STAR_RADIUS * 2;
-    stars.push({ x: STAR_RADIUS + Math.random() * range, y: -STAR_RADIUS });
-    spawnTimer = SETTINGS.spawnInterval;
-  }
-
-  const speed = SETTINGS.starSpeed + score * SETTINGS.speedUp;
-  const reach = SETTINGS.basketWidth / 2 + STAR_RADIUS;
-
-  stars = stars.filter((star) => {
-    star.y += speed * dt;
-    const atBasket =
-      star.y + STAR_RADIUS >= BASKET_Y && star.y <= BASKET_Y + BASKET_HEIGHT;
-
-    if (atBasket && Math.abs(star.x - basketX) <= reach) {
-      score += 1;
-      return false;
+  people = [];
+  let id = 1;
+  for (let row = 0; row < 3; row++) {
+    const size = 9 + row * 4; // 앞줄일수록 크게
+    const gap = SETTINGS.crowdSpacing * (0.8 + row * 0.35);
+    for (let x = -gap; x < width + gap; x += gap) {
+      people.push({
+        row,
+        size,
+        x: x + (noise(id) - 0.5) * gap * 0.6,
+        y: height * (0.86 + row * 0.055) + (noise(id + 500) - 0.5) * 12,
+        candle: noise(id + 900) < SETTINGS.candleRatio,
+        phase: noise(id + 1300) * 10,
+      });
+      id += 1;
     }
-    if (star.y > canvas.height + STAR_RADIUS) {
-      lives = Math.max(0, lives - 1);
-      return false;
-    }
-    return true;
-  });
-
-  showStatus();
-  if (lives === 0) endGame();
+  }
+  drawBackdrop(0);
 }
 
-function drawStar(x, y) {
+function drawCampus() {
+  const base = height * 0.88;
+  const unit = Math.min(width, 1100) / 100;
+  const center = width / 2;
+  ctx.fillStyle = "#1b2138";
+  ctx.fillRect(center - unit * 46, base - height * 0.17, unit * 92, height * 0.17);
+  ctx.fillRect(center - unit * 7, base - height * 0.3, unit * 14, height * 0.3);
   ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const radius = i % 2 === 0 ? STAR_RADIUS : STAR_RADIUS / 2;
-    const angle = (Math.PI / 5) * i - Math.PI / 2;
-    ctx.lineTo(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius);
+  ctx.moveTo(center - unit * 8, base - height * 0.3);
+  ctx.lineTo(center, base - height * 0.37);
+  ctx.lineTo(center + unit * 8, base - height * 0.3);
+  ctx.fill();
+
+  // 몇 군데만 불이 켜진 창문
+  for (let floor = 0; floor < 3; floor++) {
+    for (let i = 0; i < 20; i++) {
+      const x = center - unit * 43 + i * unit * 4.4;
+      if (Math.abs(x + unit - center) < unit * 9) continue;
+      ctx.fillStyle = noise(floor * 20 + i + 70) > 0.75 ? "#a9824a" : "#262d47";
+      ctx.fillRect(x, base - height * (0.15 - floor * 0.045), unit * 2.2, height * 0.024);
+    }
   }
-  ctx.closePath();
+}
+
+function drawPerson(person, time) {
+  const { x, y, size, row } = person;
+  ctx.fillStyle = ["#151a2d", "#0f1322", "#090c17"][row];
+  ctx.beginPath();
+  ctx.arc(x, y, size, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(x, y + size * 3.1, size * 1.8, size * 2.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (!person.candle) return;
+
+  const flicker = 1 + Math.sin(time * 5 + person.phase) * 0.1
+    + Math.sin(time * 11 + person.phase * 3) * 0.06;
+  const cx = x + size * 1.5;
+  const cy = y + size * 0.4;
+  const radius = size * 3 * flicker;
+  const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+  glow.addColorStop(0, "rgb(255 184 92 / 0.5)");
+  glow.addColorStop(1, "rgb(255 150 60 / 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+  ctx.fillStyle = "#efe6d2";
+  ctx.fillRect(cx - size * 0.16, cy + size * 0.3, size * 0.32, size * 1.1);
+  ctx.fillStyle = "#ffe2a1";
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, size * 0.2, size * 0.42 * flicker, 0, 0, Math.PI * 2);
   ctx.fill();
 }
 
-function draw() {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-  ctx.fillStyle = "#ffd166";
-  stars.forEach((star) => drawStar(star.x, star.y));
-
-  ctx.fillStyle = "#ef8354";
-  ctx.fillRect(
-    basketX - SETTINGS.basketWidth / 2,
-    BASKET_Y,
-    SETTINGS.basketWidth,
-    BASKET_HEIGHT
-  );
-
-  if (!running && lives === 0) {
-    ctx.fillStyle = "#f2f5f3";
-    ctx.textAlign = "center";
-    ctx.font = "bold 34px sans-serif";
-    ctx.fillText("게임 끝!", canvas.width / 2, canvas.height / 2 - 10);
-    ctx.font = "22px sans-serif";
-    ctx.fillText(`점수: ${score}`, canvas.width / 2, canvas.height / 2 + 28);
-  }
+function drawBackdrop(time) {
+  const sky = ctx.createLinearGradient(0, 0, 0, height);
+  sky.addColorStop(0, "#0d1122");
+  sky.addColorStop(0.65, "#222a49");
+  sky.addColorStop(1, "#5b3a3c");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, width, height);
+  drawCampus();
+  people.forEach((person) => drawPerson(person, time));
 }
 
-function loop(now) {
-  if (!running) return;
-  // 다른 탭에 다녀와도 별이 순간이동하지 않도록 시간을 제한합니다.
-  const dt = Math.max(0, Math.min((now - lastTime) / 1000, 0.05));
-  lastTime = now;
-  update(dt);
-  draw();
-  requestAnimationFrame(loop);
+function animateBackdrop(now) {
+  // 시작 화면이 아닐 때와 '동작 줄이기' 설정에서는 배경을 멈춥니다.
+  if (currentScreen === "title" && !reducedMotion.matches) drawBackdrop(now / 1000);
+  requestAnimationFrame(animateBackdrop);
 }
 
-window.addEventListener("keydown", (event) => {
-  if (event.key in keys) {
-    keys[event.key] = true;
-    event.preventDefault();
-  }
-});
-window.addEventListener("keyup", (event) => {
-  if (event.key in keys) keys[event.key] = false;
-});
-window.addEventListener("blur", () => {
-  keys.ArrowLeft = false;
-  keys.ArrowRight = false;
-});
-canvas.addEventListener("pointermove", (event) => {
-  if (!running) return;
-  const box = canvas.getBoundingClientRect();
-  moveBasket(((event.clientX - box.left) / box.width) * canvas.width);
-});
-startButton.addEventListener("click", startGame);
-
-showStatus();
-draw();
+window.addEventListener("resize", resizeBackdrop);
+resizeBackdrop();
+showScreen("title");
+requestAnimationFrame(animateBackdrop);
