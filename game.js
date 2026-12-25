@@ -17,6 +17,11 @@ const SETTINGS = {
   moraleMaxRate: 1.3,     // 사기가 가득할 때 모이는 정도의 배율
   activitiesPerLevel: 12, // 임원이 성장하는 데 필요한 활동 수
 
+  // 모금함 돌리기
+  fundRate: 0.5,          // 저절로 모이는 자금의 배율
+  fundTapMinutes: 0.08,   // 한 번 터치하면 저절로 모이는 자금의 몇 분어치를 더 받는지
+  fundTapsPerSecond: 8,   // 1초에 인정하는 최대 터치 (사람 평균 약 6~7번보다 조금 많게)
+
   // 모집 (시간이 지나면 저절로 모이는 사람)
   gatherMinutes: 6,       // 사람이 모이는 간격 (게임 속 분)
   gatherScore: 15,        // 한 번에 오르는 준비 점수 (인원 = 점수 × 총회의 scale)
@@ -384,7 +389,7 @@ function passTick() {
       collectPopup(index, stat, amount, "", STAT_COLORS[stat]);
     }
     if (effect.funds) {
-      const amount = (0.5 + memberStat(member, "unity") * 0.35) * minutes;
+      const amount = fundsPerMinute(member) * minutes;
       run.funds += amount;
       collectPopup(index, "funds", amount, "만원", "#a6e07a");
     }
@@ -718,10 +723,12 @@ document.addEventListener("keydown", (event) => {
     return;
   }
 
-  // 스페이스바는 타이밍 맞추기에만 씁니다. 버튼은 Enter로 누릅니다.
+  // 스페이스바는 타이밍 맞추기와 모금에 씁니다. 버튼은 Enter로 누릅니다.
   if (event.key === " " && currentScreen === "game" && !dialog.open) {
     event.preventDefault();
-    if (!event.repeat) strikeRaid();
+    if (event.repeat) return;
+    if (run.raid) strikeRaid();
+    else tapFund(20 + Math.random() * 60, 150);
     return;
   }
 
@@ -741,13 +748,17 @@ const strikeButton = document.getElementById("strike");
 strikeButton.addEventListener("click", returnToSpeech);
 strikeButton.addEventListener("contextmenu", (event) => event.preventDefault());
 
-// 버튼이 아닌 곳이면 게임 화면 어디를 두드려도 됩니다. 대결이나 방해단체가 있을 때 타이밍을 맞춥니다.
+// 버튼이 아닌 곳이면 게임 화면 어디를 두드려도 됩니다. 대결이나 방해단체가 있을 때는 타이밍을 맞추고, 모금함을 돌릴 때는 자금을 모읍니다.
 screens.game.addEventListener("pointerdown", (event) => {
   if (event.button !== 0) return;
   const button = event.target.closest("button");
   if (button && button !== strikeButton) return;
-  if (battle) strike();
-  else strikeRaid();
+  if (battle) return strike();
+  if (run.raid) return strikeRaid();
+  const box = scene.getBoundingClientRect();
+  const x = ((event.clientX - box.left) / box.width) * SCENE_WIDTH;
+  const y = ((event.clientY - box.top) / box.height) * SCENE_HEIGHT;
+  tapFund(Math.max(20, Math.min(SCENE_WIDTH - 20, x)), Math.max(40, Math.min(SCENE_HEIGHT - 8, y)));
 });
 // 연달아 두드려도 글자가 선택되거나 고른 버튼이 풀리지 않게 합니다.
 screens.game.addEventListener("mousedown", (event) => {

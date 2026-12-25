@@ -39,7 +39,8 @@ function chooseActivity(id) {
   run.activity = { id, left: activity.minutes };
   run.phase = "work";
   paused = false;
-  setMessage(`${josa(activity.name, "을", "를")} 진행하고 있습니다.`);
+  const hint = activity.funds ? " 화면을 터치하면 자금이 더 모입니다!" : "";
+  setMessage(`${josa(activity.name, "을", "를")} 진행하고 있습니다.${hint}`);
   saveRun();
   renderGame();
   pauseButton.focus();
@@ -62,4 +63,25 @@ function finishActivity(activity) {
     }
   }
   setMessage(text);
+}
+
+// ===== 모금함 돌리기 =====
+// 임원 한 명이 1분 동안 저절로 모으는 자금 (만원)
+function fundsPerMinute(member) {
+  return (0.5 + memberStat(member, "unity") * 0.35) * SETTINGS.fundRate;
+}
+
+// 모금함을 돌리는 중에 터치하면 자금을 더 받습니다. (x, y)는 금액을 띄울 그림 좌표입니다.
+let fundTaps = []; // 최근 1초 동안 인정한 터치 시각
+function tapFund(x, y) {
+  if (run.phase !== "work" || !ACTIVITIES[run.activity.id].funds || paused || dialog.open) return;
+  const now = performance.now();
+  fundTaps = fundTaps.filter((time) => now - time < 1000);
+  if (fundTaps.length >= SETTINGS.fundTapsPerSecond) return;
+  fundTaps.push(now);
+  const amount = SETTINGS.fundTapMinutes
+    * run.members.reduce((sum, member) => sum + fundsPerMinute(member), 0);
+  run.funds += amount;
+  popups.push({ x, y, text: `+${Math.round(amount * 10000).toLocaleString("ko-KR")}원`, color: "#a6e07a", age: 0.5 });
+  renderGame();
 }
