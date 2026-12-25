@@ -454,7 +454,7 @@ function holdAssembly() {
   const score = assemblyScore();
   const result = `참여 ${toPeople(score)}명 / 정족수 ${toPeople(info.target)}명`;
   if (score < info.target) {
-    return endRun("총회 무산", `0시가 되었지만 ${info.name}에 정족수가 모이지 않았습니다.\n${result}`, 1);
+    return endRun("총회 무산", `0시가 되었지만 ${info.name}에 정족수가 모이지 않았습니다.\n${result}`, SKILL_SETTINGS.losePoints);
   }
   const points = run.stage * SKILL_SETTINGS.pointsPerStage;
   if (run.stage === STAGES.length) {
@@ -682,7 +682,7 @@ function returnToSpeech() {
 }
 
 function collapse() {
-  endRun("학생회 해산", `${run.collapsedBy}의 방해로 사기가 바닥나 더는 버틸 수 없습니다.`, 1);
+  endRun("학생회 해산", `${run.collapsedBy}의 방해로 사기가 바닥나 더는 버틸 수 없습니다.`, SKILL_SETTINGS.losePoints);
 }
 
 // ===== 입력 =====

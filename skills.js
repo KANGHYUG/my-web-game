@@ -5,8 +5,9 @@
 const SKILL_SETTINGS = {
   maxLevel: 20,         // 스킬마다 배울 수 있는 최고 레벨
   startPoints: 2,       // 처음 받는 스킬 포인트
-  pointsPerStage: 2,    // 총회에 성공하면 단계 × 이 값만큼 포인트를 받음
-  clearBonusPoints: 5,  // 마지막 총회까지 성공하면 더 받는 포인트
+  pointsPerStage: 6,    // 총회에 성공하면 단계 × 이 값만큼 포인트를 받음
+  clearBonusPoints: 15, // 마지막 총회까지 성공하면 더 받는 포인트
+  losePoints: 3,        // 총회에 실패했을 때 받는 포인트
 };
 
 // value: 1레벨마다 오르는 값. 화면 설명의 {value} 자리에도 들어갑니다.
@@ -24,12 +25,12 @@ const SKILLS = {
   persuade: { name: "설득력", value: 5, text: "타이밍을 맞히면 방해단체가 {value}% 더 빨리 떠남" },
 };
 
-// 1~5레벨은 1점, 6~10레벨은 2점, 11~15레벨은 3점, 16~20레벨은 4점입니다.
-function levelCost(level) { return Math.ceil(level / 5); }
+// 레벨과 같은 점수가 듭니다. 1레벨은 1점, 2레벨은 2점 … 20레벨은 20점입니다.
+function levelCost(level) { return level; }
 
 // ===== 저장 =====
 const SKILL_KEY = "studentAssembly.skills";
-const SKILL_VERSION = 2;
+const SKILL_VERSION = 3;
 
 function loadSkills() {
   const saved = readStorage(SKILL_KEY) || {};
@@ -37,14 +38,18 @@ function loadSkills() {
   for (const id of Object.keys(SKILLS)) {
     levels[id] = Math.min(SKILL_SETTINGS.maxLevel, Math.max(0, Math.floor(saved.levels?.[id]) || 0));
   }
-  let points = Number.isInteger(saved.points) ? saved.points : SKILL_SETTINGS.startPoints;
-  if (saved.version !== SKILL_VERSION) {
-    // 예전에는 레벨마다 1, 2, 3...점이 들었습니다. 싸진 만큼 돌려줍니다.
+  const points = Number.isInteger(saved.points) ? saved.points : SKILL_SETTINGS.startPoints;
+  // spent: 지금까지 실제로 쓴 포인트. 가격이 바뀌어도 초기화하면 이만큼만 돌려줍니다.
+  let spent = saved.spent;
+  if (saved.version !== SKILL_VERSION || !Number.isInteger(spent)) {
+    // 버전 2에서는 5레벨마다 1점씩 올랐고, 그보다 전에는 지금과 가격이 같았습니다.
+    const oldCost = saved.version === 2 ? (level) => Math.ceil(level / 5) : levelCost;
+    spent = 0;
     for (const level of Object.values(levels)) {
-      points += (level * (level + 1)) / 2 - spentPoints(level);
+      for (let i = 1; i <= level; i++) spent += oldCost(i);
     }
   }
-  return { version: SKILL_VERSION, points, levels };
+  return { version: SKILL_VERSION, points, spent, levels };
 }
 
 function saveSkills() { writeStorage(SKILL_KEY, skills); }
@@ -53,16 +58,12 @@ function saveSkills() { writeStorage(SKILL_KEY, skills); }
 function skillValue(id) { return skills.levels[id] * SKILLS[id].value; }
 
 function skillCost(id) { return levelCost(skills.levels[id] + 1); }
-function spentPoints(level) {
-  let sum = 0;
-  for (let i = 1; i <= level; i++) sum += levelCost(i);
-  return sum;
-}
 
 function learnSkill(id) {
   const cost = skillCost(id);
   if (skills.levels[id] >= SKILL_SETTINGS.maxLevel || skills.points < cost) return;
   skills.points -= cost;
+  skills.spent += cost;
   skills.levels[id] += 1;
   saveSkills();
   renderSkills();
@@ -72,10 +73,9 @@ function learnSkill(id) {
 }
 
 function resetSkills() {
-  for (const id of Object.keys(SKILLS)) {
-    skills.points += spentPoints(skills.levels[id]);
-    skills.levels[id] = 0;
-  }
+  skills.points += skills.spent;
+  skills.spent = 0;
+  for (const id of Object.keys(SKILLS)) skills.levels[id] = 0;
   if (run) run.morale = Math.min(run.morale, maxMorale());
   if (run) saveRun();
   saveSkills();
