@@ -5,7 +5,7 @@
 const SKILL_SETTINGS = {
   maxLevel: 20,         // 스킬마다 배울 수 있는 최고 레벨
   startPoints: 2,       // 처음 받는 스킬 포인트
-  pointsPerStage: 6,    // 총회에 성공하면 단계 × 이 값만큼 포인트를 받음
+  pointsPerStage: 12,   // 총회에 성공하면 스테이지 × 이 값만큼 포인트를 받음
   clearBonusPoints: 15, // 마지막 총회까지 성공하면 더 받는 포인트
   losePoints: 3,        // 총회에 실패했을 때 받는 포인트
 };

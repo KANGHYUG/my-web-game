@@ -10,8 +10,7 @@
 // prop(x, y, time): 임원이 손에 드는 소품. (x, y)는 임원의 두 발 사이 위치
 // time은 초, progress는 활동이 진행된 정도(0~1)입니다.
 
-const POSTER_TEXT = "탄핵반대!";
-const OPEN_MIC_SPEECHES = ["탄핵 반대!", "학우 집결!"];
+// 대자보와 자유 발언대의 문구는 스테이지마다 다르므로 game.js의 STAGES에 있습니다.
 const OPEN_MIC_SPEAKERS = 4; // 발언자 4명 = 활동하는 동안 3번 바뀜
 const CHAT_MESSAGES = ["총회 와줘!", "지금 갈게!", "학우 집결!", "나도 갈래!", "광장이야!", "친구도 감!"];
 
@@ -87,8 +86,9 @@ const ACTIVITY_ANIMATIONS = {
   // 왼쪽 임원들 뒤에서 발판에 올라 대자보에 한 글자씩 적습니다.
   poster: {
     back(time, progress) {
-      const letters = [...POSTER_TEXT];
-      const letterX = (k) => 13 + k * 12;
+      const letters = [...stageInfo().poster];
+      const gap = Math.min(12, 60 / letters.length); // 글자가 많으면 대자보에 들어가도록 줄입니다.
+      const letterX = (k) => 7 + gap * (k + 0.5);
       // 마지막 글자까지 적은 뒤 잠시 완성된 모습을 보여 줍니다.
       const step = progress * (letters.length + 1);
       const written = Math.min(letters.length, Math.floor(step));
@@ -98,7 +98,7 @@ const ACTIVITY_ANIMATIONS = {
       rect("#6b472c", 63, 66, 3, 38);
       rect("#6b472c", 3, 36, 68, 32);
       rect("#f3eee1", 5, 38, 64, 28);
-      letters.slice(0, written).forEach((letter, k) => label(letter, letterX(k), 57, 13, "#c4202e"));
+      letters.slice(0, written).forEach((letter, k) => label(letter, letterX(k), 57, gap * 1.08, "#c4202e"));
       rect("#8a5a33", 14, 79, 76, 3); // 발판
       rect("#6b472c", 18, 82, 3, 22);
       rect("#6b472c", 83, 82, 3, 22);
@@ -192,7 +192,7 @@ const ACTIVITY_ANIMATIONS = {
         return;
       }
       drawSpeaker(time, look);
-      drawSpeech(OPEN_MIC_SPEECHES[Math.floor(time / 2) % OPEN_MIC_SPEECHES.length]);
+      drawSpeech(Math.floor(time / 2) % 2 ? "학우 집결!" : stageInfo().chant);
     },
     prop(x, y, time) {
       // 다음에 발언하겠다고 손을 듭니다.

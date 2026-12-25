@@ -21,7 +21,7 @@ function createTiming() {
   return timing;
 }
 
-// 뒤 단계 총회일수록 막대가 빨라집니다.
+// 뒤 스테이지일수록 막대가 빨라집니다.
 function timingSpeed() {
   return 1 / (SETTINGS.timingSeconds - (run.stage - 1) * SETTINGS.timingPerStage);
 }

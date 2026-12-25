@@ -33,15 +33,14 @@ const SETTINGS = {
   loseMorale: 12,         // 졌을 때 깎이는 사기
   muteMinutes: 6,         // 마이크를 뺏긴 뒤 새 마이크가 올 때까지 걸리는 시간
   battleSeconds: 15,      // 대결 제한 시간 (실제 초)
-  battleBase: 3,          // 방해꾼이 1초마다 미는 기본 힘
-  battlePerStage: 3,      // 총회 단계마다 방해꾼이 더 세지는 정도
+  battlePerStage: 4,      // 방해꾼이 1초마다 미는 힘 (스테이지 × 이 값)
   battlePerHour: 1,       // 게임 속 1시간이 지날 때마다 방해꾼이 더 세지는 정도
   battleHitPower: 14,     // 타이밍을 맞혔을 때 미는 힘
   battleMissPower: 5,     // 빗나갔을 때 밀리는 힘
 
   // 타이밍 막대 (방해꾼 대결)
   timingSeconds: 1.2,      // 막대가 끝에서 끝까지 가는 시간 (실제 초)
-  timingPerStage: 0.06,    // 총회 단계마다 빨라지는 정도 (초)
+  timingPerStage: 0.06,    // 스테이지마다 빨라지는 정도 (초)
   timingZoneStart: 0.24,   // 20시의 초록 칸 폭 (막대 전체가 1)
   timingZoneEnd: 0.16,     // 0시의 초록 칸 폭. 시간이 흐르면서 이 크기까지 작아짐
   timingPerfectStart: 0.07, // 20시의 가운데 노란 칸 폭
@@ -69,12 +68,12 @@ const SETTINGS = {
 };
 
 // target: 필요한 준비 점수, scale: 점수 1점이 참여 인원 몇 명인지
+// poster: 대자보에 적는 글자, chant: 자유 발언대에서 외치는 말, speech: 이 스테이지에서만 나오는 학생회장의 말
+// 실제 인물이나 단체를 떠올리게 하는 이름은 쓰지 않습니다.
 const STAGES = [
-  { name: "학과 총회", target: 700, scale: 1 },
-  { name: "단과대 총회", target: 1500, scale: 1 },
-  { name: "전체 학생총회", target: 2300, scale: 2 },
-  { name: "대학 연합 총회", target: 3200, scale: 5 },
-  { name: "전국 학생총회", target: 4200, scale: 10 },
+  { name: "학과 총회", target: 700, scale: 1, poster: "학생회장 탄핵", chant: "학생회장 탄핵!" },
+  { name: "전체 학생총회", target: 2300, scale: 2, poster: "탄핵반대!", chant: "탄핵 반대!", speech: "탄핵을 규탄한다!" },
+  { name: "전국 학생총회", target: 4200, scale: 10, poster: "대통령 탄핵", chant: "대통령 탄핵!" },
 ];
 
 const STATS = ["promo", "logic", "unity"];
@@ -82,7 +81,7 @@ const STAT_NAMES = { promo: "홍보", logic: "논리", unity: "결속" };
 const STAT_COLORS = { promo: "#ffb454", logic: "#6bbcff", unity: "#ff8397" };
 
 const SPEECHES = [
-  "학우 여러분!", "탄핵을 규탄한다!", "함께해 주십시오!", "우리 목소리를 냅시다!",
+  "학우 여러분!", "함께해 주십시오!", "우리 목소리를 냅시다!",
   "자리를 지켜 주십시오!", "총회를 성사시킵시다!", "0시까지 함께합시다!",
 ];
 
@@ -107,7 +106,7 @@ const RECRUIT_TITLES = [
 // ===== 저장 =====
 // 진행 중인 게임과 배운 스킬은 따로 저장합니다. 새로 시작해도 스킬은 남습니다.
 const SAVE_KEY = "studentAssembly.save";
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 4;
 
 function readStorage(key) {
   try {
@@ -131,6 +130,12 @@ let skills = loadSkills();
 
 function loadRun() {
   const save = readStorage(SAVE_KEY);
+  if (save?.version === 3) {
+    // 예전의 5단계를 가까운 스테이지로 옮깁니다. 보상을 고르던 중이면 다음 스테이지가 남아 있어야 합니다.
+    save.stage = [1, 2, 2, 3, 3][save.stage - 1];
+    if (save.phase === "reward") save.stage = Math.min(save.stage, STAGES.length - 1);
+    save.version = SAVE_VERSION;
+  }
   if (!save || save.version !== SAVE_VERSION) return null;
   // 진행 중이던 활동이 activities.js에서 지워졌으면 활동을 다시 고르게 합니다.
   if (save.activity && !ACTIVITIES[save.activity.id]) {
@@ -315,7 +320,12 @@ function startNewGame() {
   refreshCandidates();
   saveRun();
   openGame();
+  showStageTitle();
   setMessage("저녁 8시, 학과 총회를 시작합니다. 시간이 지날수록 사람이 모입니다!");
+}
+
+function showStageTitle() {
+  popups.push({ x: 160, y: 76, text: `${run.stage}스테이지`, color: "#ffc96b", size: 26, age: -1.5 });
 }
 
 function openGame() {
@@ -425,7 +435,7 @@ function makeRecruit(bonus = 0) {
   const recruit = { name: "", promo: 1, logic: 1, unity: 1, level: 1, xp: 0, look: randomInt(1, 6) };
   const used = run.members.concat(run.candidates).map((member) => member.name);
   recruit.name = pick(RECRUIT_TITLES.filter((title) => !used.includes(title)));
-  const extra = 3 + run.stage + bonus + randomInt(0, 2);
+  const extra = 2 + run.stage * 2 + bonus + randomInt(0, 2);
   const strong = pick(STATS);
   for (let i = 0; i < extra; i++) recruit[Math.random() < 0.5 ? strong : pick(STATS)] += 1;
   recruit.cost = 6 + (recruit.promo + recruit.logic + recruit.unity) * 2;
@@ -545,7 +555,8 @@ function startNextStage(rewardId) {
   run.gather = 0;
   REWARDS[rewardId].apply();
   refreshCandidates();
-  setMessage(`${stageInfo().name} 시작! 다시 저녁 8시입니다. 자금 20만원을 지원받았습니다.`);
+  showStageTitle();
+  setMessage(`${run.stage}스테이지 ${stageInfo().name} 시작! 다시 저녁 8시입니다. 자금 20만원을 지원받았습니다.`);
   saveRun();
   renderGame();
 }
@@ -613,10 +624,9 @@ function beginBattle() {
   renderGame();
 }
 
-// 방해꾼이 1초마다 미는 힘. 뒤 단계 총회일수록, 0시에 가까울수록 세집니다.
+// 방해꾼이 1초마다 미는 힘. 뒤 스테이지일수록, 0시에 가까울수록 세집니다.
 function enemyPower(enemy) {
-  const power = SETTINGS.battleBase
-    + run.stage * SETTINGS.battlePerStage
+  const power = run.stage * SETTINGS.battlePerStage
     + (run.minute / 60) * SETTINGS.battlePerHour
     + enemy.strength;
   return power * (1 - skillValue("endure") / 100);
@@ -673,7 +683,7 @@ function finishEncounter(won) {
   run.encounter = null;
   run.phase = back;
   if (won) {
-    const bonus = 1 + run.stage;
+    const bonus = run.stage * 2;
     for (const stat of STATS) run.stats[stat] += bonus;
     run.funds += 3;
     setMessage(`${josa(name, "을", "를")} 물리쳤습니다! 모든 준비도 +${bonus}, 후원금 3만원`);
@@ -799,7 +809,7 @@ commandBox.append(recruitButton);
 function renderGame() {
   if (!run) return;
   const info = stageInfo();
-  setText("stage-name", `${run.stage}. ${info.name}`);
+  setText("stage-name", `${run.stage}스테이지 ${info.name}`);
   setText("clock", clockText());
   setText("funds", Math.floor(run.funds));
   setText("morale", `${Math.max(0, Math.ceil(run.morale))}/${maxMorale()}`);
@@ -1036,7 +1046,9 @@ function drawRally(time) {
     animation.podium(time, progress);
   } else {
     drawPresident(time);
-    drawSpeech(SPEECHES[Math.floor(time / 4) % SPEECHES.length]);
+    const { speech } = stageInfo();
+    const speeches = speech ? [...SPEECHES, speech] : SPEECHES;
+    drawSpeech(speeches[Math.floor(time / 4) % speeches.length]);
   }
   run.members.forEach((member, index) => {
     if (index === 0) return;
