@@ -24,7 +24,7 @@ const SETTINGS = {
 
   // 모집 (시간이 지나면 저절로 모이는 사람)
   gatherMinutes: 6,       // 사람이 모이는 간격 (게임 속 분)
-  gatherScore: 15,        // 한 번에 오르는 준비 점수 (인원 = 점수 × 총회의 scale)
+  gatherScore: 17,        // 한 번에 오르는 준비 점수 (인원 = 점수 × 총회의 scale)
 
   // 방해꾼 (시간은 모두 게임 속 분)
   encounterChance: 0.12,  // 계산할 때마다 방해꾼이 나타날 확률
@@ -33,7 +33,7 @@ const SETTINGS = {
   loseMorale: 12,         // 졌을 때 깎이는 사기
   muteMinutes: 6,         // 마이크를 뺏긴 뒤 새 마이크가 올 때까지 걸리는 시간
   battleSeconds: 15,      // 대결 제한 시간 (실제 초)
-  battlePerStage: 4,      // 방해꾼이 1초마다 미는 힘 (스테이지 × 이 값)
+  battlePerStage: 3.5,    // 방해꾼이 1초마다 미는 힘 (스테이지 × 이 값)
   battlePerHour: 1,       // 게임 속 1시간이 지날 때마다 방해꾼이 더 세지는 정도
   battleHitPower: 14,     // 타이밍을 맞혔을 때 미는 힘
   battleMissPower: 5,     // 빗나갔을 때 밀리는 힘
