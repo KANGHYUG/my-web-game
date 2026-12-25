@@ -137,8 +137,9 @@ function drawRaid(time) {
   if (raidShow <= 0) return;
   const walking = raidShow < 1;
   const shake = Math.sin(time * 40) * raidShake * 3;
-  const center = 160 + (1 - raidShow) * 205 + shake;
-  RAID_LOOKS.forEach((look, i) => {
+  // 화면 밖에서 들어오는 거리는 멀리서 볼 때도 같게 합니다.
+  const center = 160 + ((1 - raidShow) * 205 + shake) / zoom;
+  drawZoomed(160, SCENE_HEIGHT, () => RAID_LOOKS.forEach((look, i) => {
     const x = center + (i - 1) * 27;
     const y = 180 - Math.round(Math.abs(Math.sin(time * 7 + i)) * 2);
     drawCharacter(x, y, look, {
@@ -152,7 +153,7 @@ function drawRaid(time) {
     pen.globalAlpha = 1 - wave;
     rect("#ff8397", x + 16 + wave * 4, y - 20 - wave * 2, 2, 6 + wave * 4);
     pen.globalAlpha = 1;
-  });
+  }));
   if (raidTarget) drawTarget();
 }
 

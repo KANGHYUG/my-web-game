@@ -24,6 +24,7 @@ const SETTINGS = {
 
   // 모집 (시간이 지나면 저절로 모이는 사람)
   gatherMinutes: 6,       // 사람이 모이는 간격 (게임 속 분)
+  crowdZoomOut: 0.4,      // 정족수를 채웠을 때 그림이 멀어지는 정도 (0.4면 원래 크기의 60%)
   gatherScore: 17,        // 한 번에 오르는 준비 점수 (인원 = 점수 × 총회의 scale)
 
   // 방해꾼 (시간은 모두 게임 속 분)
@@ -330,6 +331,7 @@ function showStageTitle() {
 
 function openGame() {
   paused = false;
+  zoom = targetZoom();
   run.morale = Math.min(run.morale, maxMorale());
   tickTimer = 0;
   popups = [];
@@ -843,6 +845,7 @@ function updateGame(dt) {
   popups = popups.filter((popup) => (popup.age += dt * speed) < 1.1);
   if (battle) return updateBattle(dt); // 대결은 배속의 영향을 받지 않습니다.
   updateRaidView(dt);
+  zoom += (targetZoom() - zoom) * Math.min(1, dt * 1.5); // 갑자기 바뀌지 않게 서서히 따라갑니다.
   tickTimer += dt * speed;
   if (tickTimer >= tickSeconds()) {
     tickTimer = 0;
@@ -881,7 +884,23 @@ function label(text, x, y, size, color, outline) {
 const PODIUM = { x: 160, top: 90, half: 50 };
 function memberSpot(index) {
   if (index === 0) return { x: PODIUM.x, y: PODIUM.top };
-  return { x: [120, 200, 78, 242][index - 1], y: 113 };
+  // 멀어져도 이름표가 겹치지 않게 가로 위치는 그대로 둡니다.
+  return { x: [120, 200, 78, 242][index - 1], y: PODIUM.top + 23 * zoom };
+}
+
+// 모인 인원이 정족수에 가까울수록 멀리서 보는 것처럼 작게 그립니다. 1이면 원래 크기입니다.
+let zoom = 1;
+function crowdRatio() { return Math.min(1, assemblyScore() / stageInfo().target); }
+function targetZoom() { return 1 - SETTINGS.crowdZoomOut * crowdRatio(); }
+
+// draw가 그리는 것을 (x, y)는 그대로 두고 zoom만큼 줄입니다.
+function drawZoomed(x, y, draw) {
+  pen.save();
+  pen.translate(x, y);
+  pen.scale(zoom, zoom);
+  pen.translate(-x, -y);
+  draw();
+  pen.restore();
 }
 
 function collectPopup(index, key, amount, unit, color) {
@@ -965,27 +984,33 @@ function drawPresident(time) { drawSpeaker(time, LOOKS[0], true); }
 // 단상 위 사람의 머리 위에 띄우는 말풍선
 function drawSpeech(text) {
   const { x } = memberSpot(0);
+  const y = 30 + (1 - zoom) * 35; // 작아진 머리를 따라 내려옵니다. 글자 크기는 그대로입니다.
   if (run.muted > 0) {
-    label("마이크 없음!", x, 41, 9, "#ff8397", "#1c1a20");
+    label("마이크 없음!", x, y + 11, 9, "#ff8397", "#1c1a20");
     return;
   }
   pen.font = '8.5px "Black Han Sans", "Malgun Gothic", sans-serif';
   const boxWidth = pen.measureText(text).width + 10;
-  rect("#f3eee1", x - boxWidth / 2, 30, boxWidth, 14);
-  rect("#f3eee1", x - 2, 44, 4, 3);
-  label(text, x, 40.3, 8.5, "#1c1a20");
+  rect("#f3eee1", x - boxWidth / 2, y, boxWidth, 14);
+  rect("#f3eee1", x - 2, y + 14, 4, 3);
+  label(text, x, y + 10.3, 8.5, "#1c1a20");
 }
 
-// 모인 인원이 정족수에 가까울수록 단상 앞이 꽉 찹니다.
+// 모인 인원이 정족수에 가까울수록 단상 앞이 꽉 차고, 멀어진 만큼 더 많은 사람이 보입니다.
 function drawCrowd(time) {
-  const ratio = Math.min(1, assemblyScore() / stageInfo().target);
-  let id = 1;
-  for (let row = 0; row < 3; row++) {
-    for (let x = 6 + row * 5; x < SCENE_WIDTH; x += 13) {
-      id += 1;
+  const ratio = crowdRatio();
+  const top = 150 - (1 - zoom) * 25;
+  const side = Math.ceil(PODIUM.x / zoom / 13) + 1; // 가운데에서 한쪽 끝까지 서는 사람 수
+  pen.save();
+  pen.translate(PODIUM.x, top);
+  pen.scale(zoom, zoom);
+  for (let row = 0; top + row * 13 * zoom < SCENE_HEIGHT; row++) {
+    for (let i = -side; i <= side; i++) {
+      const x = i * 13 + (row % 3) * 5;
+      const id = row * 100 + i + 50;
       if (noise(id + 40) > 0.06 + ratio * 0.94) continue;
       const jump = Math.round(Math.abs(Math.sin(time * 3 + noise(id) * 9)) * 2 + cheer * noise(id + 7) * 5);
-      const y = 150 + row * 13 - jump;
+      const y = row * 13 - jump;
       rect(["#33405f", "#3f3550", "#2f4a4a", "#54414a"][id % 4], x - 6, y + 5, 12, 26);
       rect(["#1f1b26", "#3a2820", "#23202e"][id % 3], x - 4, y - 4, 9, 10);
       if (noise(id + 90) < 0.4) {
@@ -994,6 +1019,7 @@ function drawCrowd(time) {
       }
     }
   }
+  pen.restore();
 }
 
 function drawPlaza() {
@@ -1005,6 +1031,9 @@ function drawPlaza() {
     }
   }
   rect("#454c66", 0, 86, SCENE_WIDTH, 94);
+}
+
+function drawPodium() {
   // 단상 위 조명
   pen.fillStyle = "rgb(255 226 161 / 0.13)";
   pen.beginPath();
@@ -1032,20 +1061,24 @@ function activityProgress() {
 
 function drawRally(time) {
   drawPlaza();
-  rect("#8d8674", 100, 6, 2, 84);
-  rect("#8d8674", 218, 6, 2, 84);
-  rect("#f3eee1", 102, 7, 116, 19);
-  rect("#c4202e", 102, 7, 116, 2);
-  rect("#c4202e", 102, 24, 116, 2);
-  label(stageInfo().name, 160, 20.5, 11, "#1c1a20");
+  drawZoomed(PODIUM.x, PODIUM.top, drawPodium);
+  // 현수막은 글자를 읽을 수 있게 폭만 줄입니다.
+  const half = 58 * zoom;
+  const top = 7 + (1 - zoom) * 37;
+  rect("#8d8674", 160 - half - 2, top - 1, 2, PODIUM.top - top + 1);
+  rect("#8d8674", 160 + half, top - 1, 2, PODIUM.top - top + 1);
+  rect("#f3eee1", 160 - half, top, half * 2, 19);
+  rect("#c4202e", 160 - half, top, half * 2, 2);
+  rect("#c4202e", 160 - half, top + 17, half * 2, 2);
+  label(stageInfo().name, 160, top + 13.5, 11, "#1c1a20");
   const animation = run.activity && ACTIVITY_ANIMATIONS[run.activity.id];
   const progress = animation ? activityProgress() : 0;
-  label(animation?.podiumLabel || "학생회장", 160, 103, 9, "#f3eee1");
+  label(animation?.podiumLabel || "학생회장", 160, PODIUM.top + 2.5 + 10.5 * zoom, 9, "#f3eee1");
   animation?.back?.(time, progress);
   if (animation?.podium) {
     animation.podium(time, progress);
   } else {
-    drawPresident(time);
+    drawZoomed(PODIUM.x, PODIUM.top, () => drawPresident(time));
     const { speech } = stageInfo();
     const speeches = speech ? [...SPEECHES, speech] : SPEECHES;
     drawSpeech(speeches[Math.floor(time / 4) % speeches.length]);
@@ -1055,8 +1088,10 @@ function drawRally(time) {
     const { x, y } = memberSpot(index);
     const working = run.activity;
     const bob = working ? Math.round(Math.abs(Math.sin(time * 6 + index * 1.3)) * 2) : 0;
-    drawCharacter(x, y - bob, LOOKS[member.look]);
-    animation?.prop?.(x, y - bob, time);
+    drawZoomed(x, y, () => {
+      drawCharacter(x, y - bob, LOOKS[member.look]);
+      animation?.prop?.(x, y - bob, time);
+    });
     // 바짝 붙어 서도 겹치지 않고, 좁은 화면에서도 읽히도록 이름표를 세 줄로 씁니다.
     [...member.name.split(" "), `Lv.${member.level}`].forEach((line, i) => {
       label(line, x, y + 9 + i * 9, 9, "#f3eee1", "#1c1a20");
@@ -1102,6 +1137,7 @@ function drawBattle(time) {
   pen.scale(1.75, 1.75);
   pen.translate(-160, -top);
   drawPlaza();
+  drawPodium();
   if (attack === "mic") {
     // 마이크를 사이에 둔 줄다리기. 이기고 있으면 학생회장 쪽으로 끌려옵니다.
     const pull = (50 - gauge) * 0.28;
