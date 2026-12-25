@@ -9,10 +9,12 @@ const SETTINGS = {
   tickMinutes: 0.5,       // 준비도를 계산하는 간격 (게임 속 분)
 
   // 경영
-  startFunds: 50,         // 시작 자금 (만원)
+  startFunds: 0,          // 시작 자금 (만원)
   maxMembers: 5,          // 학생회장을 포함한 최대 인원
   gainPerMinute: 0.125,   // 준비도가 쌓이는 속도
-  moralePerMinute: 0.16,  // 활동 중 1분마다 깎이는 사기
+  moralePerMinute: 0.4,   // 활동 중 1분마다 깎이는 사기
+  moraleMinRate: 0.5,     // 사기가 바닥일 때 모이는 정도의 배율
+  moraleMaxRate: 1.3,     // 사기가 가득할 때 모이는 정도의 배율
   activitiesPerLevel: 12, // 임원이 성장하는 데 필요한 활동 수
 
   // 모집 (시간이 지나면 저절로 모이는 사람)
@@ -340,6 +342,14 @@ function assemblyScore() {
 // ----- 모집: 시간에 따라 저절로 모이는 사람 -----
 let cheer = 0; // 군중이 들썩이는 정도. 사람이 모이면 1이 되고 서서히 줄어듭니다.
 
+// 사기에 따른 배율. 활동과 모집에 똑같이 적용합니다.
+function moraleRate() {
+  const ratio = Math.max(0, run.morale / maxMorale());
+  return SETTINGS.moraleMinRate + (SETTINGS.moraleMaxRate - SETTINGS.moraleMinRate) * ratio;
+}
+function gatherGain() {
+  return Math.round((SETTINGS.gatherScore + skillValue("network")) * moraleRate());
+}
 function gatherInterval() { return SETTINGS.gatherMinutes - skillValue("speech"); }
 
 function gatherPeople(minutes) {
@@ -347,7 +357,7 @@ function gatherPeople(minutes) {
   if (run.gather < gatherInterval()) return;
   run.gather -= gatherInterval();
   cheer = 1;
-  const gain = SETTINGS.gatherScore + skillValue("network");
+  const gain = gatherGain();
   // 세 준비도를 똑같이 올리면 준비 점수가 정확히 gain만큼 오릅니다.
   for (const stat of STATS) run.stats[stat] += gain / 3;
   popups.push({ x: 160, y: 138, text: `+${gain * stageInfo().scale}명!`, color: "#ffc96b", size: 18, age: -0.4 });
@@ -356,7 +366,7 @@ function gatherPeople(minutes) {
 function passTick() {
   const minutes = SETTINGS.tickMinutes;
   const activity = run.activity ? ACTIVITIES[run.activity.id] : null;
-  const energy = 0.6 + 0.4 * (run.morale / maxMorale());
+  const energy = moraleRate();
   run.minute += minutes;
   run.sinceEncounter += minutes;
   run.sinceRaid = (run.sinceRaid || 0) + minutes;
@@ -1041,7 +1051,7 @@ function drawRally(time) {
 
 function drawGatherGauge() {
   const left = Math.max(0, gatherInterval() - (run.gather || 0));
-  label(`다음 모집 ${Math.ceil(left)}분`, 272, 17, 10, "#ffc96b", "#1c1a20");
+  label(`${Math.ceil(left)}분 뒤 +${toPeople(gatherGain())}명`, 272, 17, 10, "#ffc96b", "#1c1a20");
   rect("#0d1122", 232, 22, 80, 7);
   rect("#ffb454", 233, 23, 78 * (1 - left / gatherInterval()), 5);
 }
