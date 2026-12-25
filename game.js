@@ -1,5 +1,5 @@
 // 스킬은 skills.js, 활동은 activities.js, 활동 그림은 activityAnimations.js, 방해단체는 raids.js,
-// 타이밍 막대는 timing.js에서 관리합니다.
+// 대결의 타이밍 막대는 timing.js에서 관리합니다.
 // ===== 여기 숫자를 바꾸면 난이도와 화면 분위기가 달라집니다 =====
 const SETTINGS = {
   // 시간
@@ -39,7 +39,7 @@ const SETTINGS = {
   battleHitPower: 14,     // 타이밍을 맞혔을 때 미는 힘
   battleMissPower: 5,     // 빗나갔을 때 밀리는 힘
 
-  // 타이밍 막대 (방해꾼, 방해단체 공통)
+  // 타이밍 막대 (방해꾼 대결)
   timingSeconds: 1.2,      // 막대가 끝에서 끝까지 가는 시간 (실제 초)
   timingPerStage: 0.06,    // 총회 단계마다 빨라지는 정도 (초)
   timingZoneStart: 0.24,   // 20시의 초록 칸 폭 (막대 전체가 1)
@@ -55,9 +55,13 @@ const SETTINGS = {
   raidMaxGap: 70,           // 이 시간이 지나면 나타남
   raidAfterEncounter: 3,    // 방해꾼 대결 직후에는 이 시간 동안 나타나지 않음
   raidMinutes: 15,          // 머무는 시간. 그냥 두어도 이 시간이 지나면 떠남
-  raidMinutesPerHit: 3,     // 타이밍을 맞힐 때마다 줄어드는 머무는 시간
-  raidMinutesPerMiss: 1,    // 빗나갈 때마다 늘어나는 머무는 시간
+  raidMinutesPerHit: 3,     // 표적을 맞힐 때마다 줄어드는 머무는 시간
+  raidMinutesPerMiss: 2,    // 빗나갈 때마다 늘어나는 머무는 시간
   raidGainRate: 0.3,        // 머무는 동안 준비도가 쌓이는 속도 (평소의 0.3배)
+  targetRadius: 20,         // 표적의 반지름 (그림의 가로가 320)
+  targetSecondsStart: 1.5,  // 20시에 표적이 보이는 시간 (실제 초)
+  targetSecondsEnd: 1,      // 0시에 표적이 보이는 시간. 시간이 흐르면서 이만큼까지 짧아짐
+  targetGap: 0.5,           // 표적이 사라진 뒤 다음 표적까지의 시간 (실제 초)
 
   // 시작 화면 배경
   crowdSpacing: 34,       // 군중 사이 간격 (작을수록 빽빽함)
@@ -723,12 +727,17 @@ document.addEventListener("keydown", (event) => {
     return;
   }
 
-  // 스페이스바는 타이밍 맞추기와 모금에 씁니다. 버튼은 Enter로 누릅니다.
+  // 스페이스바는 대결과 모금에 씁니다. 버튼은 Enter로 누릅니다.
   if (event.key === " " && currentScreen === "game" && !dialog.open) {
     event.preventDefault();
-    if (event.repeat) return;
-    if (run.raid) strikeRaid();
-    else tapFund(20 + Math.random() * 60, 150);
+    if (!event.repeat && !run.raid) tapFund(20 + Math.random() * 60, 150);
+    return;
+  }
+
+  // 방해단체가 있는 동안 방향키는 표적을 맞히는 데 씁니다. 버튼은 Tab으로 고릅니다.
+  if (event.key in TARGET_KEYS && currentScreen === "game" && run.raid && !paused && !dialog.open) {
+    event.preventDefault();
+    if (!event.repeat && raidTarget) strikeRaid(event.key === raidTarget.key);
     return;
   }
 
@@ -748,16 +757,17 @@ const strikeButton = document.getElementById("strike");
 strikeButton.addEventListener("click", returnToSpeech);
 strikeButton.addEventListener("contextmenu", (event) => event.preventDefault());
 
-// 버튼이 아닌 곳이면 게임 화면 어디를 두드려도 됩니다. 대결이나 방해단체가 있을 때는 타이밍을 맞추고, 모금함을 돌릴 때는 자금을 모읍니다.
+// 버튼이 아닌 곳이면 게임 화면 어디를 두드려도 됩니다. 대결에서는 타이밍을 맞추고, 방해단체가 있으면 표적을 맞히고,
+// 모금함을 돌릴 때는 자금을 모읍니다.
 screens.game.addEventListener("pointerdown", (event) => {
   if (event.button !== 0) return;
   const button = event.target.closest("button");
   if (button && button !== strikeButton) return;
   if (battle) return strike();
-  if (run.raid) return strikeRaid();
   const box = scene.getBoundingClientRect();
   const x = ((event.clientX - box.left) / box.width) * SCENE_WIDTH;
   const y = ((event.clientY - box.top) / box.height) * SCENE_HEIGHT;
+  if (run.raid) return tapRaid(x, y);
   tapFund(Math.max(20, Math.min(SCENE_WIDTH - 20, x)), Math.max(40, Math.min(SCENE_HEIGHT - 8, y)));
 });
 // 연달아 두드려도 글자가 선택되거나 고른 버튼이 풀리지 않게 합니다.

@@ -22,7 +22,7 @@ const SKILLS = {
   agility: { name: "순발력", value: 1.5, text: "대결을 시작할 때 게이지 +{value}" },
   grit: { name: "근력", value: 5, text: "대결에서 타이밍을 맞힐 때 미는 힘 +{value}%" },
   endure: { name: "버티기", value: 2, text: "방해꾼이 미는 힘 -{value}%" },
-  persuade: { name: "설득력", value: 5, text: "타이밍을 맞히면 방해단체가 {value}% 더 빨리 떠남" },
+  persuade: { name: "설득력", value: 5, text: "표적을 맞히면 방해단체가 {value}% 더 빨리 떠남" },
 };
 
 // 레벨과 같은 점수가 듭니다. 1레벨은 1점, 2레벨은 2점 … 20레벨은 20점입니다.

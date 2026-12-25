@@ -9,7 +9,7 @@ HTML, CSS, JavaScript만 쓰는 간단한 웹 게임입니다.
 - `activities.js`: 대자보 붙이기 같은 활동의 종류, 시간, 비용, 진행
 - `activityAnimations.js`: 활동마다 다른 애니메이션
 - `raids.js`: 방해단체가 찾아와 모집을 방해하는 이벤트의 진행과 그림
-- `timing.js`: 방해꾼과 방해단체에 함께 쓰는 타이밍 막대
+- `timing.js`: 방해꾼 대결에 쓰는 타이밍 막대
 
 ## 규칙
 
