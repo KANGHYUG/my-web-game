@@ -10,12 +10,12 @@ const SKILL_SETTINGS = {
 };
 
 // value: 1레벨마다 오르는 값. 화면 설명의 {value} 자리에도 들어갑니다.
-// 주의: 연설은 value × maxLevel이 game.js의 cheerClicks(30)보다,
+// 주의: 연설은 value × maxLevel이 game.js의 gatherMinutes(6)보다,
 // 버티기는 value × maxLevel이 100보다 작아야 합니다.
 const SKILLS = {
   design: { name: "디자인 감각", value: 0.5, text: "학생회장의 홍보 능력 +{value}" },
-  speech: { name: "연설", value: 1, text: "호응에 필요한 두드림 -{value}번" },
-  network: { name: "인맥", value: 1, text: "호응으로 모이는 인원 +{value}명 (큰 총회는 더 많이)" },
+  speech: { name: "연설", value: 0.2, text: "사람이 모이는 간격 -{value}분" },
+  network: { name: "인맥", value: 5, text: "한 번에 모이는 인원 +{value}명 (큰 총회는 더 많이)" },
   thrift: { name: "살림꾼", value: 6, text: "새 게임의 시작 자금 +{value}만원" },
   mental: { name: "강철 멘탈", value: 5, text: "최대 사기 +{value}" },
   agility: { name: "순발력", value: 1.5, text: "대결을 시작할 때 게이지 +{value}" },

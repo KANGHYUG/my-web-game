@@ -1,7 +1,7 @@
 // 방해단체가 찾아와 머무는 동안 모집을 방해하는 이벤트를 관리합니다.
 // 나타나는 빈도, 머무는 시간, 방해하는 정도는 game.js의 SETTINGS에 있습니다.
 // 방해꾼 대결과 달리 시계가 멈추지 않으며, 대결과 동시에 일어나지 않습니다.
-// 머무는 동안에는 화면을 두드려도 사람이 모이지 않고, 타이밍을 맞히면 더 빨리 떠납니다.
+// 머무는 동안에는 시간이 지나도 사람이 모이지 않고, 타이밍을 맞히면 더 빨리 떠납니다.
 
 // 특정 단체를 떠올리게 하지 않도록 이름 뒤에 번호만 붙이고, 옷도 무늬 없이 그립니다.
 const RAID_NAME = "방해단체";
@@ -27,7 +27,7 @@ function startRaid() {
   run.met.raid = (run.met.raid || 0) + 1;
   run.raid = { name: RAID_NAME + run.met.raid, left: SETTINGS.raidMinutes };
   popups.push({ x: 160, y: 160, text: `${run.raid.name} 등장!`, color: "#ff8397", size: 16, age: -0.8 });
-  setMessage(`${josa(run.raid.name, "이", "가")} 모집을 방해해 호응이 멈췄습니다! 흰 막대가 초록 칸에 올 때 누르세요.`);
+  setMessage(`${josa(run.raid.name, "이", "가")} 모집을 방해해 사람이 모이지 않습니다! 흰 막대가 초록 칸에 올 때 누르세요.`);
 }
 
 // 방해단체가 있을 때 준비도가 쌓이는 속도의 배율
@@ -45,8 +45,7 @@ function raidHitMinutes(result) {
 
 // 타이밍을 맞히면 머무는 시간이 줄고, 빗나가면 조금 늘어납니다.
 function strikeRaid() {
-  // 걸어오는 동안에는 막대가 없으므로, 호응을 하던 두드림이 빗나감이 되지 않습니다.
-  if (!raidTiming) return;
+  if (!run?.raid || !raidTiming || paused || dialog.open) return;
   const result = pressTiming(raidTiming);
   if (!result) return;
   if (result === "miss") {
@@ -83,7 +82,10 @@ function resetRaidView() {
 function updateRaidView(dt) {
   raidShow = Math.max(0, Math.min(1, raidShow + (run.raid ? dt : -dt)));
   raidShake = Math.max(0, raidShake - dt * 3);
-  if (!run.raid || raidShow < 1) return;
+  if (!run.raid || raidShow < 1) {
+    raidTiming = null;
+    return;
+  }
   raidTiming ??= createTiming();
   updateTiming(raidTiming, dt); // 배속의 영향을 받지 않습니다.
 }
@@ -113,7 +115,7 @@ function drawRaid(time) {
   if (raidTiming) drawTiming(raidTiming, 60, 165, 200, 11, 92, 159);
 }
 
-// 호응 게이지 자리에 방해단체가 얼마나 더 머물지 보여 줍니다.
+// 모집 게이지 자리에 방해단체가 얼마나 더 머물지 보여 줍니다.
 function drawRaidGauge() {
   label(`${run.raid.name} 쫓아내기!`, 272, 17, 9, "#ff8397", "#1c1a20");
   rect("#0d1122", 232, 22, 80, 7);

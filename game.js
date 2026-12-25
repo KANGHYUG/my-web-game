@@ -15,10 +15,9 @@ const SETTINGS = {
   moralePerMinute: 0.16,  // 활동 중 1분마다 깎이는 사기
   activitiesPerLevel: 12, // 임원이 성장하는 데 필요한 활동 수
 
-  // 호응 (화면 두드리기)
-  cheerClicks: 30,        // 인원이 모이는 데 필요한 두드림 횟수
-  cheerMaxPerSecond: 8,   // 1초에 인정하는 최대 두드림 (사람 평균 약 6~7번보다 조금 많게)
-  cheerScore: 3,          // 다 채웠을 때 오르는 준비 점수 (인원 = 점수 × 총회의 scale)
+  // 모집 (시간이 지나면 저절로 모이는 사람)
+  gatherMinutes: 6,       // 사람이 모이는 간격 (게임 속 분)
+  gatherScore: 15,        // 한 번에 오르는 준비 점수 (인원 = 점수 × 총회의 scale)
 
   // 방해꾼 (시간은 모두 게임 속 분)
   encounterChance: 0.12,  // 계산할 때마다 방해꾼이 나타날 확률
@@ -298,13 +297,14 @@ function startNewGame() {
     sinceEncounter: 0,
     raid: null, // 와 있는 방해단체 { name, left }
     sinceRaid: 0,
+    gather: 0, // 마지막으로 사람이 모인 뒤 지난 시간
     guard: 0,
     met: {},
   };
   refreshCandidates();
   saveRun();
   openGame();
-  setMessage("저녁 8시, 학과 총회를 시작합니다. 화면을 두드리면 사람이 더 모입니다!");
+  setMessage("저녁 8시, 학과 총회를 시작합니다. 시간이 지날수록 사람이 모입니다!");
 }
 
 function openGame() {
@@ -337,43 +337,20 @@ function assemblyScore() {
   return total * 0.6 + Math.min(...values) * 3 * 0.4;
 }
 
-// ----- 호응: 화면을 두드려 인원 모으기 -----
-let cheer = 0; // 군중이 들썩이는 정도. 두드리면 1이 되고 서서히 줄어듭니다.
+// ----- 모집: 시간에 따라 저절로 모이는 사람 -----
+let cheer = 0; // 군중이 들썩이는 정도. 사람이 모이면 1이 되고 서서히 줄어듭니다.
 
-function cheerNeeded() {
-  return SETTINGS.cheerClicks - skillValue("speech");
-}
-function cheerGain() {
-  return SETTINGS.cheerScore + skillValue("network");
-}
+function gatherInterval() { return SETTINGS.gatherMinutes - skillValue("speech"); }
 
-// 최근 1초 동안 인정한 두드림이 상한에 닿았으면 더 세지 않습니다.
-let cheerTimes = [];
-function withinCheerLimit() {
-  const now = performance.now();
-  cheerTimes = cheerTimes.filter((time) => now - time < 1000);
-  if (cheerTimes.length >= SETTINGS.cheerMaxPerSecond) return false;
-  cheerTimes.push(now);
-  return true;
-}
-
-// (x, y)는 두드린 위치에 띄울 글자의 그림 좌표입니다.
-function cheerOn(x, y) {
-  if (!run || !["plan", "work"].includes(run.phase) || paused || dialog.open) return;
-  if (run.raid) return strikeRaid(); // 방해단체가 있으면 두드려도 사람이 모이지 않습니다.
-  if (!withinCheerLimit()) return;
+function gatherPeople(minutes) {
+  run.gather = (run.gather || 0) + minutes;
+  if (run.gather < gatherInterval()) return;
+  run.gather -= gatherInterval();
   cheer = 1;
-  run.clicks = (run.clicks || 0) + 1;
-  popups.push({ x, y, text: pick(["와!", "옳소!", "짝짝!"]), color: "#f3eee1", age: 0.5 });
-  if (run.clicks < cheerNeeded()) return;
-
-  run.clicks = 0;
-  const gain = cheerGain();
+  const gain = SETTINGS.gatherScore + skillValue("network");
   // 세 준비도를 똑같이 올리면 준비 점수가 정확히 gain만큼 오릅니다.
   for (const stat of STATS) run.stats[stat] += gain / 3;
   popups.push({ x: 160, y: 138, text: `+${gain * stageInfo().scale}명!`, color: "#ffc96b", size: 18, age: -0.4 });
-  saveRun();
-  renderGame();
 }
 
 function passTick() {
@@ -403,6 +380,7 @@ function passTick() {
     }
   });
   run.muted = Math.max(0, run.muted - minutes);
+  if (!run.raid) gatherPeople(minutes);
 
   if (activity) {
     // 활동만으로 게임이 끝나지는 않도록 사기 1은 남깁니다.
@@ -545,6 +523,7 @@ function startNextStage(rewardId) {
   run.reward = null;
   run.sinceEncounter = 0;
   run.sinceRaid = 0;
+  run.gather = 0;
   REWARDS[rewardId].apply();
   refreshCandidates();
   setMessage(`${stageInfo().name} 시작! 다시 저녁 8시입니다. 자금 20만원을 지원받았습니다.`);
@@ -729,10 +708,10 @@ document.addEventListener("keydown", (event) => {
     return;
   }
 
-  // 스페이스바는 화면 두드리기입니다. 버튼은 Enter로 누릅니다.
+  // 스페이스바는 타이밍 맞추기에만 씁니다. 버튼은 Enter로 누릅니다.
   if (event.key === " " && currentScreen === "game" && !dialog.open) {
     event.preventDefault();
-    if (!event.repeat) cheerOn(20 + Math.random() * 280, 140);
+    if (!event.repeat) strikeRaid();
     return;
   }
 
@@ -752,16 +731,13 @@ const strikeButton = document.getElementById("strike");
 strikeButton.addEventListener("click", returnToSpeech);
 strikeButton.addEventListener("contextmenu", (event) => event.preventDefault());
 
-// 버튼이 아닌 곳이면 게임 화면 어디를 두드려도 됩니다. 대결이나 방해단체가 있을 때는 타이밍 맞추기, 평소에는 호응입니다.
+// 버튼이 아닌 곳이면 게임 화면 어디를 두드려도 됩니다. 대결이나 방해단체가 있을 때 타이밍을 맞춥니다.
 screens.game.addEventListener("pointerdown", (event) => {
   if (event.button !== 0) return;
   const button = event.target.closest("button");
   if (button && button !== strikeButton) return;
-  if (battle) return strike();
-  const box = scene.getBoundingClientRect();
-  const x = ((event.clientX - box.left) / box.width) * SCENE_WIDTH;
-  const y = ((event.clientY - box.top) / box.height) * SCENE_HEIGHT;
-  cheerOn(Math.max(14, Math.min(SCENE_WIDTH - 14, x)), Math.max(40, Math.min(SCENE_HEIGHT - 8, y)));
+  if (battle) strike();
+  else strikeRaid();
 });
 // 연달아 두드려도 글자가 선택되거나 고른 버튼이 풀리지 않게 합니다.
 screens.game.addEventListener("mousedown", (event) => {
@@ -1054,7 +1030,7 @@ function drawRally(time) {
     rect("#c4202e", 9, 23, 78 * activityProgress(), 5);
   }
   if (run.raid) drawRaidGauge();
-  else drawCheerGauge();
+  else drawGatherGauge();
 
   for (const popup of popups) {
     pen.globalAlpha = Math.max(0, Math.min(1, (1.1 - popup.age) * 3));
@@ -1063,12 +1039,11 @@ function drawRally(time) {
   }
 }
 
-function drawCheerGauge() {
-  const needed = cheerNeeded();
-  const clicks = Math.min(run.clicks || 0, needed);
-  label(`호응 ${clicks}/${needed}`, 272, 17, 10, "#ffc96b", "#1c1a20");
+function drawGatherGauge() {
+  const left = Math.max(0, gatherInterval() - (run.gather || 0));
+  label(`다음 모집 ${Math.ceil(left)}분`, 272, 17, 10, "#ffc96b", "#1c1a20");
   rect("#0d1122", 232, 22, 80, 7);
-  rect("#ffb454", 233, 23, 78 * (clicks / needed), 5);
+  rect("#ffb454", 233, 23, 78 * (1 - left / gatherInterval()), 5);
 }
 
 function drawBattle(time) {
